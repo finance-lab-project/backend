@@ -1,5 +1,6 @@
 package org.financelab.budget;
 
+import jakarta.servlet.Filter;
 import java.io.IOException;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
@@ -12,6 +13,7 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -30,6 +32,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
@@ -42,6 +45,7 @@ import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.redirectedUrl;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class MarchBudgetTest {
@@ -78,6 +82,68 @@ class MarchBudgetTest {
             assertThat(browser.get(MARCH).status()).isEqualTo(302);
             browser.login(login, replacement);
             assertThat(browser.get(MARCH).html().expectFirst("#actual-income").text()).isEqualTo("12 345 ₽");
+        }
+    }
+
+    @Test
+    void migratesLegacyPilotDataAtomicallyAndKeepsItAcrossUsernameChanges() throws Exception {
+        var source = new DriverManagerDataSource("jdbc:sqlite:" + directory.resolve("pilot.sqlite"));
+        new ResourceDatabasePopulator(new ClassPathResource("sql/pilot-v0.4.0.sql"))
+                .execute(source);
+        var jdbc = JdbcClient.create(source);
+        var tables = List.of("category_month", "month_actuals", "month_figure_recording", "planning_settings",
+                "planning_category", "investment_account", "savings_product", "investment_month", "fire_goal",
+                "fire_account", "cash_reconciliation", "cash_movement");
+        var before = tables.stream().map(table -> jdbc.sql("SELECT * FROM " + table + " ORDER BY rowid")
+                .query().listOfRows()).toList();
+
+        jdbc.sql("""
+                CREATE TRIGGER interrupt_migration BEFORE UPDATE OF owner ON cash_movement
+                BEGIN SELECT RAISE(ABORT, 'synthetic migration failure'); END
+                """).update();
+        assertThatThrownBy(() -> startPilot(mockPilot(), "synthetic-pilot-password"))
+                .hasStackTraceContaining("synthetic migration failure");
+        for (int i = 0; i < tables.size(); i++) {
+            assertThat(jdbc.sql("SELECT * FROM " + tables.get(i) + " ORDER BY rowid").query().listOfRows())
+                    .isEqualTo(before.get(i));
+        }
+        jdbc.sql("DROP TRIGGER interrupt_migration").update();
+
+        var migrated = before.stream().map(rows -> rows.stream().map(row -> {
+            var expected = new HashMap<>(row);
+            if ("pilot-owner".equals(expected.get("owner"))) {
+                expected.put("owner", PilotIdentity.ID);
+            }
+            return expected;
+        }).toList()).toList();
+        for (String login : List.of("pilot-owner", "renamed-pilot", "renamed-pilot")) {
+            String password = login + "-synthetic-password";
+            try (var app = login.equals("pilot-owner") ? startPilot(mockPilot(), password)
+                    : startPilot(mockPilot(), password, "--budget.pilot-username=" + login)) {
+                for (int i = 0; i < tables.size(); i++) {
+                    assertThat(jdbc.sql("SELECT * FROM " + tables.get(i) + " ORDER BY rowid").query().listOfRows())
+                            .isEqualTo(migrated.get(i));
+                }
+                assertThat(jdbc.sql("PRAGMA foreign_key_check").query().listOfRows()).isEmpty();
+                var mvc = MockMvcBuilders.webAppContextSetup((GenericWebApplicationContext) app)
+                        .addFilters(app.getBean("springSecurityFilterChain", Filter.class)).build();
+                if (!login.equals("pilot-owner")) {
+                    pilotLogin(mvc, "pilot-owner", "pilot-owner-synthetic-password")
+                            .andExpect(status().isFound()).andExpect(redirectedUrl("/login?error"));
+                }
+                var session = (MockHttpSession) pilotLogin(mvc, login, password)
+                        .andExpect(status().isFound()).andExpect(redirectedUrl("/"))
+                        .andReturn().getRequest().getSession(false);
+                Document history = Jsoup.parse(mvc.perform(get("/history/2027-02").session(session))
+                        .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+                assertThat(history.expectFirst("#income").val()).isEqualTo(Rubles.number(90000));
+                assertThat(history.expectFirst("#contributions").val()).isEqualTo(Rubles.number(19000));
+                mvc.perform(post("/fire/goals/income").session(session)
+                        .param("_csrf", csrf(history)).param("amount", "5000"))
+                        .andExpect(status().isFound()).andExpect(redirectedUrl("/fire"));
+                assertThat(jdbc.sql("SELECT owner FROM fire_goal WHERE kind = 'income'")
+                        .query(String.class).single()).isEqualTo(PilotIdentity.ID);
+            }
         }
     }
 
@@ -989,7 +1055,7 @@ class MarchBudgetTest {
             PlanDraft draft = settingsDraft(form);
             assertThat(draft.rows()).extracting(PlanDraft.Row::name)
                     .containsExactly("Жильё", "Продукты", "Здоровье", "Развлечения", "Путешествия");
-            var invalid = new java.util.ArrayList<>(draft.rows());
+            var invalid = new ArrayList<>(draft.rows());
             invalid.set(4, invalid.get(4).withValue("poolPercent", "50"));
             Page rejected = desktop.plan(form, new PlanDraft("100000", "incomePercent", "40", invalid));
             assertThat(rejected.status()).isEqualTo(422);
@@ -1361,11 +1427,29 @@ class MarchBudgetTest {
     }
 
     private ConfigurableApplicationContext startPilot(String password) {
-        return new SpringApplicationBuilder(FinanceLabApplication.class).run(
+        return startPilot(new SpringApplicationBuilder(FinanceLabApplication.class), password);
+    }
+
+    private SpringApplicationBuilder mockPilot() {
+        return new SpringApplicationBuilder(FinanceLabApplication.class)
+                .contextFactory(webType -> new GenericWebApplicationContext(new MockServletContext()));
+    }
+
+    private static ResultActions pilotLogin(MockMvc mvc, String username, String password) throws Exception {
+        var session = new MockHttpSession();
+        var login = mvc.perform(get("/login").session(session)).andExpect(status().isOk()).andReturn();
+        return mvc.perform(post("/login").session(session).param("username", username).param("password", password)
+                .param("_csrf", csrf(Jsoup.parse(login.getResponse().getContentAsString(StandardCharsets.UTF_8)))));
+    }
+
+    private ConfigurableApplicationContext startPilot(SpringApplicationBuilder builder, String password, String... options) {
+        var arguments = new ArrayList<>(List.of(
                 "--budget.current-month=2027-03", "--server.port=0", "--server.address=127.0.0.1",
                 "--BUDGET_DB=" + directory.resolve("pilot.sqlite"),
                 "--BUDGET_PILOT_PASSWORD_HASH=" + new BCryptPasswordEncoder().encode(password),
-                "--spring.main.banner-mode=off", "--logging.level.root=WARN");
+                "--spring.main.banner-mode=off", "--logging.level.root=WARN"));
+        arguments.addAll(List.of(options));
+        return builder.run(arguments.toArray(String[]::new));
     }
 
     static Browser signedIn(ConfigurableApplicationContext app, String name) throws Exception {

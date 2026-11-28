@@ -47,24 +47,26 @@ class InvestmentController {
     }
 
     @GetMapping("/{month}")
-    String investments(Principal owner, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
+    String investments(Principal principal, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
                        Model model) {
+        String owner = PilotIdentity.ownerId(principal);
         requireValidYear(month.getYear());
-        return view(model, owner.getName(), month, store.read(owner.getName(), month));
+        return view(model, owner, month, store.read(owner, month));
     }
 
     @PostMapping("/{month}/accounts")
-    String addAccount(Principal owner, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
+    String addAccount(Principal principal, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
                       @RequestParam(defaultValue = "") String name,
                       @RequestParam(defaultValue = "INVESTMENT") AccountKind kind,
                       Model model, HttpServletResponse response,
                       RedirectAttributes redirect) {
+        String owner = PilotIdentity.ownerId(principal);
         requireValidYear(month.getYear());
         String accountName = name.strip();
         String error = null;
         if (accountName.isEmpty()) {
             error = "Введите название счёта.";
-        } else if (!store.addAccount(owner.getName(), accountName, kind)) {
+        } else if (!store.addAccount(owner, accountName, kind)) {
             error = "Счёт с таким названием уже есть.";
         }
         if (error != null) {
@@ -72,22 +74,23 @@ class InvestmentController {
             model.addAttribute("nameError", error);
             model.addAttribute("accountName", accountName);
             model.addAttribute("selectedKind", kind);
-            return view(model, owner.getName(), month, store.read(owner.getName(), month));
+            return view(model, owner, month, store.read(owner, month));
         }
         redirect.addFlashAttribute("accountAdded", true);
         return "redirect:/investments/" + month;
     }
 
     @PostMapping("/{month}/accounts/{accountId}")
-    String saveMonth(Principal owner, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
+    String saveMonth(Principal principal, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
                      @PathVariable long accountId, @RequestParam Map<String, String> fields,
                      Model model, HttpServletResponse response, RedirectAttributes redirect) {
+        String owner = PilotIdentity.ownerId(principal);
         requireValidYear(month.getYear());
         var errors = new HashMap<String, String>();
         long closingValue = MonthActuals.amount("closingValue", fields, errors);
         long creditedIncome = MonthActuals.amount("creditedIncome", fields, errors);
         if (!errors.isEmpty()) {
-            var accounts = store.read(owner.getName(), month);
+            var accounts = store.read(owner, month);
             if (accounts.stream().noneMatch(account -> account.id() == accountId)) {
                 throw new ResponseStatusException(HttpStatus.NOT_FOUND);
             }
@@ -95,9 +98,9 @@ class InvestmentController {
             model.addAttribute("draftAccount", accountId);
             model.addAttribute("draft", fields);
             model.addAttribute("errors", errors);
-            return view(model, owner.getName(), month, accounts);
+            return view(model, owner, month, accounts);
         }
-        if (!store.saveMonth(owner.getName(), accountId, month, new Figures(closingValue, creditedIncome))) {
+        if (!store.saveMonth(owner, accountId, month, new Figures(closingValue, creditedIncome))) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);
         }
         redirect.addFlashAttribute("savedAccount", accountId);

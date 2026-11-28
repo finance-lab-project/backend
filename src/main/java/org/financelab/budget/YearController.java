@@ -28,7 +28,7 @@ class YearController {
     @GetMapping("/years/{year}")
     String year(Principal owner, @PathVariable int year, Model model) {
         YearMonth current = period.currentInMoscow();
-        YearReport report = store.readYear(owner.getName(), validYear(year), current);
+        YearReport report = store.readYear(PilotIdentity.ownerId(owner), validYear(year), current);
         model.addAttribute("report", report);
         model.addAttribute("months", BudgetPeriod.MONTHS);
         model.addAttribute("monthLink", year == current.getYear() ? current : YearMonth.of(year, 1));

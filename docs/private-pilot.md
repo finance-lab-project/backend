@@ -1,6 +1,6 @@
 # Private budget pilot
 
-Both devices use the Spring form at <https://finance-lab-project.com/> on the existing Yandex Cloud VM after the [v0.1.0 cutover](https://github.com/finance-lab-project/finance-lab/issues/24). The single login is `pilot-owner`. Its name is also the stable key for budget reads and writes. The operator chooses the password and can replace its bcrypt hash independently of the SQLite file.
+Both devices use the Spring form at <https://finance-lab-project.com/> on the existing Yandex Cloud VM after the [v0.1.0 cutover](https://github.com/finance-lab-project/finance-lab/issues/24). The default login is `pilot-owner`. On first startup with stable owner identity support, Finance Lab moves the existing pilot data to a fixed owner ID in a single SQLite transaction. The pilot username (`BUDGET_PILOT_USERNAME`) and bcrypt password hash can then be changed independently of that ID.
 
 | Setting | Pilot value |
 | --- | --- |
@@ -14,7 +14,7 @@ Both devices use the Spring form at <https://finance-lab-project.com/> on the ex
 
 1. On the build machine, run `mvn verify` with JDK 25 and Maven 3.9+. Transfer the tested JAR and its SHA-256 checksum to the VM. On the VM, verify the checksum and install the JAR at a versioned path below `/opt/finance-budget/releases/`. Point the root-owned symlink `/opt/finance-budget/current.jar` at that JAR. The service expects a compatible Java runtime at `/usr/bin/java`.
 2. As root, create the dedicated service account once with `useradd --system --user-group --no-create-home --shell /usr/sbin/nologin finance-budget`. Install the [service unit](../ops/finance-budget.service) at `/etc/systemd/system/finance-budget.service`. Systemd creates the private state directory on first start. Keep the releases and state on separate paths across upgrades.
-3. Install `htpasswd` (Debian/Ubuntu package `apache2-utils`). Run the following in a root Bash shell on the VM. Enter the password at the hidden prompts. Only the hash goes into the environment file.
+3. Install `htpasswd` (Debian/Ubuntu package `apache2-utils`). Run the following in a root Bash shell on the VM. Enter the password at the hidden prompts. The block preserves existing settings, including a configured pilot username, and replaces the password hash.
 
 ```bash
 (
@@ -24,7 +24,11 @@ Both devices use the Spring form at <https://finance-lab-project.com/> on the ex
   entry=$(htpasswd -nBC 12 pilot-owner)
   staged=$(mktemp /etc/finance-budget/pilot.env.XXXXXX)
   trap 'rm -f "$staged"' EXIT
-  printf 'BUDGET_PILOT_PASSWORD_HASH=%s\n' "${entry#pilot-owner:}" > "$staged"
+  if [ -e /etc/finance-budget/pilot.env ]; then
+    awk '!/^[[:space:]]*BUDGET_PILOT_PASSWORD_HASH[[:space:]]*=/' \
+      /etc/finance-budget/pilot.env > "$staged"
+  fi
+  printf 'BUDGET_PILOT_PASSWORD_HASH=%s\n' "${entry#pilot-owner:}" >> "$staged"
   mv -f "$staged" /etc/finance-budget/pilot.env
 )
 ```
@@ -49,4 +53,8 @@ Run the following check through the permanent HTTPS route during #24 while the r
 
 ## Restore sign-in after a password change or loss
 
-Confirm the service's active database path and that the expected file exists and is nonempty. Run the same password-generation block with the replacement password, then `systemctl restart finance-budget`. The restart loads the new hash and ends existing in-memory sessions. From a fresh browser check that the old password, when available, is rejected and the replacement opens the previously saved month. Keep the same service, database path and `pilot-owner` identity. Follow the [SQLite backup and restore procedure](sqlite-backup.md) for database recovery.
+Confirm the service's active database path and that the expected file exists and is nonempty. Run the same password-generation block with the replacement password, then `systemctl restart finance-budget`. The restart loads the new hash and ends existing in-memory sessions. From a fresh browser check that the old password, when available, is rejected and the replacement opens the previously saved month. Keep the same service and database path. Follow the [SQLite backup and restore procedure](sqlite-backup.md) for database recovery.
+
+## Recover after the owner migration
+
+Take and verify a pre-migration snapshot before the first startup with stable owner identity support. After a successful migration, downgrading to an older JAR requires restoring that snapshot to a fresh database and pointing the older JAR at the restored file. The older JAR looks up data under `pilot-owner` and can show an empty budget if opened against the migrated database. Keep the migrated file to retain any writes made since the snapshot. [SQLite backup and restore procedure](sqlite-backup.md)

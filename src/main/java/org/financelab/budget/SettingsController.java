@@ -35,7 +35,7 @@ class SettingsController {
     @GetMapping
     String settings(Principal owner, Model model) {
         YearMonth month = period.current();
-        PlanStore.Settings saved = plans.read(owner.getName(), month);
+        PlanStore.Settings saved = plans.read(PilotIdentity.ownerId(owner), month);
         model.addAttribute("previewJson", json.writeValueAsString(PlanCalculator.evaluate(saved.draft())));
         model.addAttribute("revision", saved.revision());
         model.addAttribute("period", month.toString());
@@ -57,7 +57,7 @@ class SettingsController {
     ResponseEntity<?> save(Principal principal, @RequestBody Save form,
                            HttpServletRequest request, HttpServletResponse response) {
         if (form.draft() == null) throw new IllegalArgumentException("Проверьте поля настроек плана.");
-        String owner = principal.getName();
+        String owner = PilotIdentity.ownerId(principal);
         YearMonth month = period.current();
         PlanStore.Settings saved = plans.read(owner, month);
         if (!month.toString().equals(form.period()) || saved.revision() != form.revision()) return conflict();

@@ -48,15 +48,16 @@ class MonthController {
     }
 
     @GetMapping("/months/{month}")
-    String month(Principal owner, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
+    String month(Principal principal, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
                  @RequestParam(defaultValue = "false") boolean edit, Model model) {
-        return view(model, owner.getName(), month, store.read(owner.getName(), month), edit);
+        String owner = PilotIdentity.ownerId(principal);
+        return view(model, owner, month, store.read(owner, month), edit);
     }
 
     @PostMapping("/months/{month}/reconcile")
     String reconcile(Principal principal, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
                      @RequestParam Map<String, String> fields, Model model, HttpServletResponse response) {
-        String owner = principal.getName();
+        String owner = PilotIdentity.ownerId(principal);
         var errors = new HashMap<String, String>();
         long balance = MonthActuals.amount("cardBalance", fields, errors);
         LocalDate date = null;
@@ -97,7 +98,7 @@ class MonthController {
     String save(Principal principal, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
                 @RequestParam long revision, @RequestParam long planRevision, @RequestParam Map<String, String> fields,
                 Model model, HttpServletResponse response, RedirectAttributes redirect) {
-        String owner = principal.getName();
+        String owner = PilotIdentity.ownerId(principal);
         MonthBudget current = store.read(owner, month);
         var draft = new HashMap<>(fields);
         var errors = new HashMap<String, String>();

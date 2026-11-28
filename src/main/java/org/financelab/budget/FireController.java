@@ -37,7 +37,7 @@ class FireController {
 
     @GetMapping
     String fire(Principal principal, Model model) {
-        String owner = principal.getName();
+        String owner = PilotIdentity.ownerId(principal);
         Long capitalGoal = store.goal(owner, "capital");
         var accounts = store.accounts(owner);
         var selected = accounts.stream().filter(Account::selected).toList();
@@ -126,7 +126,7 @@ class FireController {
         try {
             long goal = Rubles.parse(amount);
             if (goal <= 0) throw new IllegalArgumentException("Введите сумму больше нуля.");
-            store.saveGoal(owner.getName(), kind, goal);
+            store.saveGoal(PilotIdentity.ownerId(owner), kind, goal);
         } catch (IllegalArgumentException invalid) {
             model.addAttribute(kind + "Draft", amount);
             model.addAttribute(kind + "Error", invalid.getMessage());
@@ -141,7 +141,7 @@ class FireController {
     String saveAccounts(Principal owner, @RequestParam(required = false) List<Long> accountIds,
                         Model model, HttpServletResponse response, RedirectAttributes redirect) {
         try {
-            store.saveAccounts(owner.getName(), accountIds == null ? List.of() : accountIds);
+            store.saveAccounts(PilotIdentity.ownerId(owner), accountIds == null ? List.of() : accountIds);
         } catch (IllegalArgumentException invalid) {
             model.addAttribute("accountsError", invalid.getMessage());
             response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());

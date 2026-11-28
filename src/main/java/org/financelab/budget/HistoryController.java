@@ -43,13 +43,14 @@ class HistoryController {
         }
         response.setStatus(HttpStatus.BAD_REQUEST.value());
         model.addAttribute("periodError", true);
-        return view(model, owner.getName(), latest, store.readHistory(owner.getName(), latest));
+        return view(model, PilotIdentity.ownerId(owner), latest, store.readHistory(PilotIdentity.ownerId(owner), latest));
     }
 
     @GetMapping("/{month}")
-    String history(Principal owner, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month, Model model) {
+    String history(Principal principal, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month, Model model) {
+        String owner = PilotIdentity.ownerId(principal);
         requirePast(month);
-        return view(model, owner.getName(), month, store.readHistory(owner.getName(), month));
+        return view(model, owner, month, store.readHistory(owner, month));
     }
 
     @PostMapping("/{month}")
@@ -57,7 +58,7 @@ class HistoryController {
                 @RequestParam long revision, @RequestParam long planRevision, @RequestParam Map<String, String> fields,
                 Model model, HttpServletResponse response, RedirectAttributes redirect) {
         requirePast(month);
-        String owner = principal.getName();
+        String owner = PilotIdentity.ownerId(principal);
         History saved = store.readHistory(owner, month);
         var draft = new HashMap<>(fields);
         var errors = new HashMap<String, String>();
