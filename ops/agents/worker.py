@@ -58,10 +58,19 @@ def section(body, title):
     return match[1].strip() if match else ""
 
 
-def eligible(issue, today):
+START_FIELDS = {"product": "Sprint start (Moscow)", "infrastructure": "Infrastructure start (Moscow)",
+                "release": "Release start (Moscow)"}
+START_HEADING = re.compile(r"^### (" + "|".join(map(re.escape, START_FIELDS.values())) + r")[ \t]*$", re.M)
+
+
+def eligible(issue, today, executor="product"):
     if "pull_request" in issue or issue["user"]["login"] != OWNER:
         return False
-    date = section(issue["body"], "Sprint start (Moscow)")
+    body = (issue["body"] or "").replace("\r", "")
+    heading = START_FIELDS[executor]
+    if START_HEADING.findall(body) != [heading]:
+        return False
+    date = section(body, heading)
     try:
         return bool(dt.date.fromisoformat(date) <= today and section(issue["body"], "User outcome")
                     and section(issue["body"], "Acceptance examples"))
@@ -330,10 +339,14 @@ def prepare_status(issue):
     return state
 
 
-def tick():
+def scheduled_issues(executor):
     pages = json.loads(gh("api", "--paginate", "--slurp", endpoint(f"issues?state=open&creator={OWNER}&per_page=100")))
     today = dt.datetime.now(dt.timezone(dt.timedelta(hours=3))).date()
-    items = sorted((i for page in pages for i in page if eligible(i, today)), key=lambda i: i["number"])
+    return sorted((i for page in pages for i in page if eligible(i, today, executor)), key=lambda i: i["number"])
+
+
+def tick():
+    items = scheduled_issues("product")
     if not items:
         return
     if api("user")["login"] != OWNER:
@@ -391,7 +404,11 @@ def tick():
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--check", action="store_true")
+    parser.add_argument("--list-queue", choices=START_FIELDS, help="List due open issues for an executor")
     args = parser.parse_args()
+    if args.list_queue:
+        print(json.dumps([{"number": i["number"], "title": i["title"]} for i in scheduled_issues(args.list_queue)]))
+        return
     if args.check:
         preflight()
         protected()

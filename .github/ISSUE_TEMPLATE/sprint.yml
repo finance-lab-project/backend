@@ -1,5 +1,5 @@
-name: Sprint work
-description: Authorize the Mac worker to deliver a Finance Lab change.
+name: Product sprint work
+description: Budget, Investments, FIRE and other application changes for the Mac product worker.
 body:
   - type: input
     id: start
