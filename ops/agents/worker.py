@@ -175,17 +175,111 @@ def record(pr, sha, decision, summary):
        "-f", "summary=" + review_body(summary))
 
 
+def check_main(issue, state, persist, report, pr):
+    """Resolve a no-change result using a fresh read-only review of main."""
+    number = issue["number"]
+    with tempfile.TemporaryDirectory(dir=ROOT) as d:
+        checkout, work = Path(d, "checkout"), Path(d, "work")
+        gh("repo", "clone", REPO, str(checkout), "--", "--branch", BASE, "--depth=1", "--quiet")
+        sha = git(checkout, "rev-parse", "HEAD")
+        status, url = ci(sha)
+        if status == "pending":
+            report("ci", f"Waiting for verify on main at {sha}.", "Recheck the same revision on the next poll.")
+            return
+        review = state.get("main_review", {})
+        if status == "failed":
+            review = {"decision": "changes", "summary": "Main verification failed: " + url}
+        elif (review.get("sha") != sha or review.get("decision") not in ("approve", "changes", "ci_required", "blocked")
+              or not review.get("summary", "").strip() or review.get("ci") != url):
+            snapshot(checkout, work)
+            review = agent(work, POLICY + f"Independently verify current main {sha} against every acceptance "
+                           f"example. Hosted verify passed: {url}. Cite the specific tests, assertions or "
+                           "observations that demonstrate each example. Approve only if all are proven. "
+                           "For changes identify the smallest failing or missing test and the expected result; "
+                           "use ci_required for missing runner capability, blocked for a product decision.\n"
+                           + issue["title"] + "\n" + issue["body"], ["decision", "summary"], False,
+                           on_ready=lambda: report("review", f"Independently checking main at {sha}.",
+                                                   "Check evidence for every acceptance example."))
+        state["main_review"] = dict(review, sha=sha, ci=url)
+        persist()
+
+    live = api(endpoint(f"issues/{number}"))
+    if (live["state"] != "open" or live["title"] != issue["title"] or live["body"] != issue["body"]
+            or not eligible(live, dt.datetime.now(dt.timezone(dt.timedelta(hours=3))).date())
+            or api(endpoint("branches/main"))["commit"]["sha"] != sha):
+        return
+    if review["decision"] == "ci_required":
+        raise VerificationSetup(review["summary"])
+    if review["decision"] == "blocked":
+        raise Blocked(review["summary"])
+    if review["decision"] == "changes":
+        state.pop("inspect_main")
+        state["repair_feedback"] = review["summary"]
+        persist()
+        return
+    if review["decision"] != "approve" or not review.get("summary", "").strip():
+        raise Waiting("Independent review has not approved current main")
+    evidence = f"Acceptance independently verified on main at {sha}. {url}\n\n" + review["summary"]
+    report("review", evidence, "Complete the issue after the final live checks.")
+    # Reconcile the original sprint PR immediately before retiring a redundant branch.
+    pulls = api(endpoint(f"pulls?head={REPO.split('/')[0]}:sprint/issue-{number}&base=main&state=open"))
+    if [p["number"] for p in pulls] != ([pr["number"]] if pr else []):
+        return
+    if pr:
+        current = pulls[0]
+        if (current["head"]["sha"] != pr["head"]["sha"] or current["head"]["repo"]["full_name"] != REPO
+                or current["user"]["login"] != OWNER or current.get("auto_merge")):
+            return
+    latest = api(endpoint(f"issues/{number}"))
+    if (latest["state"] != "open" or latest["body"] != live["body"] or latest["title"] != live["title"]
+            or api(endpoint("branches/main"))["commit"]["sha"] != sha):
+        return
+    # The issue disappears from intake as soon as GitHub accepts the close.
+    receipt = ROOT / f"completion-{number}.json"
+    save(receipt, {"number": number, "spec": state["spec"], "evidence": evidence})
+    if pr:
+        api(endpoint(f"pulls/{pr['number']}"), "-X", "PATCH", "-f", "state=closed")
+    api(endpoint(f"issues/{number}"), "-X", "PATCH", "-f", "state=closed", "-f", "state_reason=completed")
+    report("done", evidence, "Completed on main.")
+    if set(state.get("progress", {}).get("delivered", [])) == {"board", "comment"}:
+        receipt.unlink(missing_ok=True)
+
+
+def reconcile_completion(receipt):
+    pending = json.loads(receipt.read_text())
+    number = pending["number"]
+    path = ROOT / f"{number}.json"
+    state = json.loads(path.read_text())
+    live = api(endpoint(f"issues/{number}"))
+    digest = hashlib.sha256((live["title"] + live["body"]).encode()).hexdigest()
+    if (digest != pending["spec"] or state.get("spec") != digest
+            or live["state_reason"] == "not_planned"):
+        receipt.unlink()
+        return
+    if live["state"] != "closed":
+        return
+    def persist():
+        save(path, state)
+    transition(state, "done", pending["evidence"], "Completed on main.", persist, state.get("pr_url"), number)
+    deliver(state, persist, gh, REPO, OWNER, number)
+    if set(state["progress"]["delivered"]) == {"board", "comment"}:
+        receipt.unlink()
+
+
 def advance(issue, state, persist, report):
     number = issue["number"]
     branch = f"sprint/issue-{number}"
     pulls = api(endpoint(f"pulls?head={REPO.split('/')[0]}:{branch}&base=main&state=all"))
     pr = next((p for p in pulls if p["state"] == "open"), None)
-    if pulls and not pr:
+    if pulls and not pr and not state.get("inspect_main"):
         raise Blocked("The sprint pull request was already closed; check the issue before retrying")
     if pr and (pr["user"]["login"] != OWNER or pr["head"]["repo"]["full_name"] != REPO):
         raise Blocked("Unexpected pull request author or repository")
     if pr:
         state["pr_url"] = pr["html_url"]
+    if state.get("inspect_main"):
+        check_main(issue, state, persist, report, pr)
+        return
     sha = pr["head"]["sha"] if pr else None
     feedback = ""
     verified = ""
@@ -249,6 +343,8 @@ def advance(issue, state, persist, report):
             remote_sha = git(checkout, "rev-parse", "origin/" + branch) if remote else None
             if remote_sha == state["pushing"] and state.get("counted") != remote_sha:
                 state["attempts"] = state.get("attempts", 0) + 1
+                if state.get("specialist_push") == remote_sha:
+                    state["specialist_tries"] = state.get("specialist_tries", 0) + 1
                 state["counted"] = remote_sha
                 persist()
         if remote and not pr:
@@ -282,9 +378,18 @@ def advance(issue, state, persist, report):
             state["review"] = {**review, "sha": sha}
             persist()
             return
-        if state.get("attempts", 0) >= 3:
-            raise Blocked("Two repair attempts exhausted. " + feedback[:900])
-        result = agent(work, POLICY + "Implement this issue, including relevant regression tests. "
+        feedback = "\n".join(filter(None, (feedback, state.get("repair_feedback"))))
+        specialist = state.get("attempts", 0) >= 3 or bool(state.get("repair_feedback"))
+        if specialist and state.get("specialist_tries", 0) >= 2:
+            raise Blocked("Two fresh repair sessions could not satisfy the acceptance criteria. "
+                          "Decide whether to narrow the scope or authorize another repair cycle. " + feedback[:900])
+        assignment = ""
+        if specialist:
+            assignment = ("Take over as a fresh repair specialist. Reproduce the reported defect with a "
+                          "focused failing regression test, fix it and verify the assertion. ")
+            report("working", "Handed off to a fresh repair session. " + feedback[:900],
+                   "Reproduce the defect and repair the existing branch.")
+        result = agent(work, POLICY + assignment + "Implement this issue, including relevant regression tests. "
                        "Use ci_required when the implementation or its tests need hosted Maven, HTTP, Chromium "
                        "or Lighthouse. Include executable acceptance checks in the patch; CI runs "
                        "src/test/browser/*.test.cjs and src/test/lighthouse/*.test.cjs with a synthetic demo. "
@@ -301,13 +406,22 @@ def advance(issue, state, persist, report):
         if not git(checkout, "diff", "--cached", "--name-only"):
             if result["decision"] == "ci_required":
                 raise VerificationSetup(result["summary"])
-            raise Blocked("Implementation produced no changes. " + result["summary"])
+            if specialist:
+                state["specialist_tries"] = state.get("specialist_tries", 0) + 1
+            state["inspect_main"] = True
+            persist()
+            report("review", "The implementer produced no diff.", "Independently verify current main.")
+            return
         git(checkout, "-c", "user.name=Finance Lab sprint worker", "-c",
             "user.email=18419512+anton415@users.noreply.github.com", "commit", "-qm", f"Implement #{number}: {issue['title'][:100]}")
         state["pushing"] = git(checkout, "rev-parse", "HEAD")
+        if specialist:
+            state["specialist_push"] = state["pushing"]
         persist()
         git(checkout, "push", "origin", f"HEAD:refs/heads/{branch}")
         state["attempts"] = state.get("attempts", 0) + 1
+        if specialist:
+            state["specialist_tries"] = state.get("specialist_tries", 0) + 1
         state["counted"] = state["pushing"]
         persist()
         if not pr:
@@ -341,6 +455,17 @@ def prepare_status(issue):
             transition(state, "blocked", reason,
                        f"Maintainer: [review the blocker]({link}), resolve it and update the issue to retry.",
                        persist, state.get("pr_url"), number)
+        progress = state.get("progress", {})
+        reason = progress.get("reason", "")
+        if progress.get("stage") == "blocked" and reason.startswith(
+                ("Implementation produced no changes. ", "Two repair attempts exhausted. ")):
+            if reason.startswith("Implementation produced no changes. "):
+                state["inspect_main"] = True
+            else:
+                state["repair_feedback"] = reason.removeprefix("Two repair attempts exhausted. ")
+            del state["blocked"]
+            transition(state, "queued", "A known engineering step can resume on the existing issue.",
+                       "Verify main or resume the repair with the saved finding.", persist, state.get("pr_url"), number)
     elif state.get("spec") != digest:
         previous_block = bool(state.get("blocked"))
         progress = state.get("progress", {})
@@ -365,10 +490,13 @@ def scheduled_issues(executor):
 
 def tick():
     items = scheduled_issues("product")
-    if not items:
+    receipts = list(ROOT.glob("completion-*.json"))
+    if not items and not receipts:
         return
     if api("user")["login"] != OWNER:
         raise OwnerAction("The Mac GitHub identity must be " + OWNER)
+    for receipt in receipts:
+        reconcile_completion(receipt)
     active = ROOT / "active.json"
     current = json.loads(active.read_text()) if active.exists() else None
     items.sort(key=lambda i: i["number"] != current)
