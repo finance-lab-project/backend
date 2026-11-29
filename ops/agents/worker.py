@@ -500,14 +500,17 @@ def prepare_status(issue):
     elif state.get("spec") != digest:
         previous_block = bool(state.get("blocked"))
         progress = state.get("progress", {})
-        state = {"spec": digest, **{k: v for k, v in state.items() if k in ("pushing", "pr_url")}}
+        state = {"spec": digest, **{k: v for k, v in state.items() if k in ("pushing", "pr_url", "history")}}
+        if progress:
+            state["progress"] = progress
         if previous_block:
             transition(state, "queued", "The issue specification changed after a blocker.",
                        "The controller will check prerequisites and claim an available work slot.",
                        persist, state.get("pr_url"), number)
         else:
-            if progress.get("stage") == "queued":
-                state["progress"] = progress
+            if progress and progress.get("stage") != "queued":
+                state.setdefault("history", []).append({k: v for k, v in progress.items() if k != "delivered"})
+                state.pop("progress")
             persist()
     deliver(state, persist, gh, REPO, OWNER, number)
     return state
@@ -623,6 +626,7 @@ def main():
             fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
         except BlockingIOError:
             return
+        save(ROOT / "heartbeat.json", {"at": dt.datetime.now(dt.timezone.utc).isoformat()})
         tick()
 
 

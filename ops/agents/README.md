@@ -55,3 +55,20 @@ To stop the worker across logins, unload the agent and remove its plist. Issue a
 launchctl bootout "gui/$(id -u)/com.finance-lab.sprint-worker"
 rm "$HOME/Library/LaunchAgents/com.finance-lab.sprint-worker.plist"
 ```
+
+## Product-owner view
+
+On the worker Mac, run `python3 ops/agents/owner_view.py` from a trusted checkout.
+The installer also puts `owner_view.py` beside the worker in its private `bin` directory.
+It lists due issues across all three lanes. Product reports use the checkpoints that feed project 11 and the latest owner status comment.
+A newer published update can release a dependency between worker polls. Infrastructure and release reports
+use the owner status comment. New operator reports identify their lane with a separate
+`<!-- finance-lab:executor=infrastructure -->` or `<!-- finance-lab:executor=release -->` line below the status marker.
+When the issue heading changes, the previous executor’s report remains in the timeline until the receiver reports. Operator heartbeat and earlier
+operator transitions are unavailable from that comment. The final section collects outstanding human decisions.
+Use `python3 ops/agents/owner_view.py --timeline 84` for one issue's retained transitions,
+including after closure. Historical entries describe what the controller reported at the time.
+Older installations have only the last transition until the updated worker is installed.
+The heartbeat records poll starts. After three missed five-minute intervals it shows as
+stale. A long run or sleeping Mac can delay a poll. Issue timestamps independently show the
+last transition. The view runs locally using the existing account and repository.
