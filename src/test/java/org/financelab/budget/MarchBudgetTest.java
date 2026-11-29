@@ -3,6 +3,7 @@ package org.financelab.budget;
 import jakarta.servlet.Filter;
 import jakarta.servlet.SessionTrackingMode;
 import java.io.IOException;
+import java.lang.management.ManagementFactory;
 import java.math.BigInteger;
 import java.net.CookieManager;
 import java.net.CookiePolicy;
@@ -13,11 +14,15 @@ import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
 import java.nio.charset.StandardCharsets;
 import java.nio.file.Path;
+import java.time.Duration;
+import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.stream.Collectors;
 import org.jsoup.Jsoup;
@@ -173,6 +178,113 @@ class MarchBudgetTest {
             assertThat(browser.get(MARCH).status()).isEqualTo(302);
         }
     }
+
+    @Test
+    void measuresSyntheticScreenTraffic() throws Exception {
+        Map<String, String> screens = new LinkedHashMap<>();
+        screens.put("/months/{month}", MARCH);
+        screens.put("/history/{month}", "/history/2027-02"); // History only serves completed months.
+        screens.put("/investments/{month}", "/investments/2027-03");
+        screens.put("/years/{year}", "/years/2027");
+        screens.put("/settings", "/settings");
+        screens.put("/fire", "/fire");
+
+        try (var app = start()) {
+            var visitor = signedIn(app, "owner-a");
+            var probe = new Browser(app);
+            for (var screen : screens.entrySet()) {
+                assertThat(visitor.measure("GET", screen.getValue(), 200, null).error())
+                        .as("Warm-up GET %s (expected HTTP 200)", screen.getKey()).isFalse();
+            }
+            assertThat(probe.measure("HEAD", "/", 302, "/login").error())
+                    .as("Warm-up HEAD / (expected HTTP 302)").isFalse();
+
+            Map<String, List<RequestSample>> samples = new LinkedHashMap<>();
+            screens.keySet().forEach(route -> samples.put("GET " + route, new ArrayList<>()));
+            String probeRoute = "HEAD /";
+            samples.put(probeRoute, new ArrayList<>());
+            int journeys = 20;
+            int completedJourneys = 0;
+            var process = ProcessHandle.current();
+            var memory = ManagementFactory.getMemoryMXBean();
+            long heapBefore = memory.getHeapMemoryUsage().getUsed();
+            long maxSampledHeap = heapBefore;
+            var cpuBefore = process.info().totalCpuDuration();
+            Instant start = Instant.now();
+            for (int journey = 0; journey < journeys; journey++) {
+                boolean complete = true;
+                for (var screen : screens.entrySet()) {
+                    var sample = visitor.measure("GET", screen.getValue(), 200, null);
+                    samples.get("GET " + screen.getKey()).add(sample);
+                    complete &= !sample.error();
+                }
+                if (complete) {
+                    completedJourneys++;
+                }
+                samples.get(probeRoute).add(probe.measure("HEAD", "/", 302, "/login"));
+                maxSampledHeap = Math.max(maxSampledHeap, memory.getHeapMemoryUsage().getUsed());
+            }
+            Instant end = Instant.now();
+            var cpuAfter = process.info().totalCpuDuration();
+            String cpuMillis = cpuBefore.flatMap(before -> cpuAfter.map(after -> after.minus(before)))
+                    .map(duration -> Long.toString(duration.toMillis())).orElse("unavailable");
+            int screenRequests = screens.keySet().stream().mapToInt(route -> samples.get("GET " + route).size()).sum();
+            int probes = samples.get(probeRoute).size();
+            String report = String.format(Locale.ROOT, "Synthetic workload release=%s start=%s end=%s journeys=%d completed=%d "
+                            + "httpRequests=%d screenRequests=%d healthProbes=%d realVisits=0 processCpuMs=%s "
+                            + "initialHeapBytes=%d maxSampledHeapBytes=%d%n",
+                    System.getProperty("budget.measurement.release", "local-source"), start, end, journeys,
+                    completedJourneys, screenRequests + probes, screenRequests, probes, cpuMillis,
+                    heapBefore, maxSampledHeap);
+            System.out.print(report);
+
+
+            for (var route : samples.entrySet()) {
+                var requests = route.getValue();
+                var summary = RouteSummary.from(requests);
+                System.out.printf(Locale.ROOT, "%s requests=%d errors=%d p50Ms=%.3f p95Ms=%.3f%n",
+                        route.getKey(), requests.size(), summary.errors(), summary.p50Millis(), summary.p95Millis());
+            }
+            assertThat(completedJourneys).isEqualTo(20);
+            assertThat(report).contains("httpRequests=140 screenRequests=120 healthProbes=20 realVisits=0 ");
+            assertThat(samples.values()).allSatisfy(requests -> assertThat(requests).hasSize(journeys));
+            assertThat(samples).allSatisfy((route, requests) ->
+                    assertThat(requests).as(route).noneMatch(RequestSample::error));
+        }
+    }
+
+    @Test
+    void reportsNearestRankPercentilesIncludingFailedAttempts() {
+        var samples = new ArrayList<RequestSample>();
+        for (int millis = 20; millis > 0; millis--) {
+            samples.add(new RequestSample(Duration.ofMillis(millis).toNanos(), millis == 19));
+        }
+        assertThat(RouteSummary.from(samples)).isEqualTo(new RouteSummary(1, 10.0, 19.0));
+    }
+
+    @Test
+    void classifiesUnexpectedStatusesAndRedirectDestinationsAsErrors() throws Exception {
+        try (var app = start()) {
+            var client = new Browser(app);
+            assertThat(client.measure("HEAD", "/", 200, null).error()).isTrue();
+            assertThat(client.measure("HEAD", "/", 302, "/fire").error()).isTrue();
+            assertThat(client.measure("HEAD", "/", 302, "/login").error()).isFalse();
+        }
+    }
+
+    private record RouteSummary(long errors, double p50Millis, double p95Millis) {
+        static RouteSummary from(List<RequestSample> requests) {
+            long[] sorted = requests.stream().mapToLong(RequestSample::nanos).sorted().toArray();
+            long errors = requests.stream().filter(RequestSample::error).count();
+            return new RouteSummary(errors, percentileMillis(sorted, 0.50), percentileMillis(sorted, 0.95));
+        }
+    }
+
+    private static double percentileMillis(long[] sortedNanos, double fraction) {
+        return sortedNanos[(int) Math.ceil(fraction * sortedNanos.length) - 1] / 1_000_000.0;
+    }
+
+    private record RequestSample(long nanos, boolean error) {}
 
     @Test
     void pilotReopensTheSameMonthFromAnotherSessionAndAfterCredentialRotation() throws Exception {
@@ -2709,6 +2821,25 @@ class MarchBudgetTest {
 
         Page get(String path) throws IOException, InterruptedException {
             return request(HttpRequest.newBuilder(base.resolve(path)).GET().build());
+        }
+
+        RequestSample measure(String method, String path, int expectedStatus, String expectedRedirect) throws InterruptedException {
+            var request = HttpRequest.newBuilder(base.resolve(path))
+                    .timeout(Duration.ofSeconds(5))
+                    .method(method, HttpRequest.BodyPublishers.noBody()).build();
+            long start = System.nanoTime();
+            boolean error;
+            try {
+                var response = http.send(request, HttpResponse.BodyHandlers.discarding());
+                error = response.statusCode() != expectedStatus;
+                if (expectedRedirect != null) {
+                    error |= response.headers().firstValue("Location").map(request.uri()::resolve)
+                            .filter(base.resolve(expectedRedirect)::equals).isEmpty();
+                }
+            } catch (IOException e) {
+                error = true;
+            }
+            return new RequestSample(System.nanoTime() - start, error);
         }
 
         Page save(Document form, String draft) throws IOException, InterruptedException {
