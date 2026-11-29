@@ -7,8 +7,9 @@ import org.springframework.transaction.support.TransactionTemplate;
 
 final class PilotOwnerMigration {
     private static final List<String> TABLES = List.of(
-            "category_month", "month_actuals", "month_figure_recording",
-            "planning_settings", "planning_category", "investment_account",
+            "category_month", "category_month_inherited_plan", "month_actuals", "month_figure_recording",
+            "planning_settings", "planning_category", "planning_category_rollover_copy", "category_plan_inception",
+            "planning_automatic_category_rate", "investment_account",
             "fire_goal", "cash_reconciliation", "cash_movement");
 
     private PilotOwnerMigration() {}
