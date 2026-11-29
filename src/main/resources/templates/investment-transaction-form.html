@@ -1,0 +1,40 @@
+<form xmlns:th="http://www.thymeleaf.org" th:fragment="editor(action, fields, button)"
+      class="investment-account" th:action="@{${action}}" method="post">
+    <fieldset class="plan-row">
+        <legend>Данные операции</legend>
+        <div class="field-grid">
+            <label>Дата операции
+                <input name="date" type="date" required th:value="${fields.get('date')}">
+            </label>
+            <label>Тип операции
+                <select name="type" required>
+                    <option value="">Выберите тип</option>
+                    <option th:each="type : ${types}" th:value="${type.name()}" th:text="${type.label()}"
+                            th:selected="${type.name() == fields.get('type')}"></option>
+                </select>
+            </label>
+            <label>Валюта операции
+                <input name="currency" type="text" pattern="[A-Za-z]{3}" maxlength="3" required
+                       th:value="${fields.get('currency')}">
+            </label>
+            <label>Код инструмента
+                <input name="instrument" type="text" maxlength="120" th:value="${fields.get('instrument')}">
+            </label>
+            <label>Количество
+                <input name="units" type="text" inputmode="decimal" th:value="${fields.get('units')}">
+            </label>
+            <label>Цена за единицу
+                <input name="unitPrice" type="text" inputmode="decimal" th:value="${fields.get('unitPrice')}">
+            </label>
+            <label>Сумма
+                <input name="amount" type="text" inputmode="decimal" th:value="${fields.get('amount')}">
+            </label>
+            <label>Дополнительная комиссия в валюте операции
+                <input name="fee" type="text" inputmode="decimal" th:value="${fields.get('fee')}">
+            </label>
+        </div>
+        <p class="hint">Для покупки и продажи введите код инструмента, количество и цену.
+            Для остальных операций введите сумму. Для переводов оставьте код инструмента пустым.</p>
+        <button class="primary" type="submit" th:text="${button}"></button>
+    </fieldset>
+</form>

@@ -101,6 +101,8 @@
                         </label>
                     </div>
                     <button class="primary" type="submit">Сохранить</button>
+                    <a class="button secondary" data-investment-ledger
+                       th:href="@{/investments/{p}/accounts/{id}/ledger(p=${period},id=${account.id()})}">Операции по счёту</a>
                 </fieldset>
             </form>
             <p th:if="${accounts.isEmpty()}" class="hint">Добавьте счёт, чтобы записать его стоимость и зачисленный доход.</p>

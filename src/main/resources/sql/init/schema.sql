@@ -210,3 +210,20 @@ CREATE TABLE IF NOT EXISTS cash_movement (
 ) STRICT;
 
 CREATE INDEX IF NOT EXISTS cash_movement_lookup ON cash_movement (owner, period, effective_date);
+
+CREATE TABLE IF NOT EXISTS investment_transaction (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES investment_account(id),
+    operation_date TEXT NOT NULL,
+    type TEXT NOT NULL CHECK (type IN ('BUY', 'SELL', 'TRANSFER_IN', 'TRANSFER_OUT',
+        'DIVIDEND', 'COUPON', 'INTEREST', 'TAX', 'COMMISSION')),
+    instrument TEXT NOT NULL,
+    units TEXT NOT NULL,
+    unit_price TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    fee TEXT NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS investment_transaction_account_date
+    ON investment_transaction (account_id, operation_date DESC, id DESC);
