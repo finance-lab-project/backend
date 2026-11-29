@@ -233,6 +233,7 @@ class MonthStore {
         var incomeAverage = YearReport.Average.EMPTY;
         var contributionsAverage = YearReport.Average.EMPTY;
         var spendingAverage = YearReport.Average.EMPTY;
+        var averageMonths = new ArrayList<YearMonth>(12);
         for (YearMonth month = averageStart; month.isBefore(cutoff); month = month.plusMonths(1)) {
             var figures = figures(owner, month);
             if (figures.incomeRecorded()) {
@@ -242,10 +243,14 @@ class MonthStore {
                 contributionsAverage = contributionsAverage.withMonth(BigInteger.valueOf(figures.contributions()));
             }
             var spending = spendingByMonth.get(month);
+            if (figures.incomeRecorded() || figures.contributionsRecorded() || spending != null) {
+                averageMonths.add(month);
+            }
             if (spending != null) spendingAverage = spendingAverage.withMonth(spending);
         }
 
-        return new YearReport(year, cutoff, averageStart, List.copyOf(months), totals, incomeAverage,
+        return new YearReport(year, cutoff, averageStart, List.copyOf(months), List.copyOf(averageMonths),
+                totals, incomeAverage,
                 spendingAverage, contributionsAverage, spendingPlan, investmentPlan, List.copyOf(categories.values()));
     }
 

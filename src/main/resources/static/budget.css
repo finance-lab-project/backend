@@ -40,10 +40,16 @@ aside { padding: 2rem 1rem; background: #f0edf5; }
 .period-picker input { width: 5.5rem; }
 section { margin-top: 1.6rem; }
 .summary { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .8rem; }
-.report-plan { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+.spending-summary .spending-total { background: #eaddff; }
+#year-spending { font-size: clamp(1.65rem, 3.5vw, 2.75rem); font-weight: 700; }
+.other-totals { margin-block: .8rem; }
+.report-month-links { display: flex; align-items: baseline; flex-wrap: wrap; gap: 0 1rem; margin-top: .5rem; }
+#months-heading { scroll-margin-top: 10rem; }
+#year-categories { table-layout: fixed; }
+#year-categories th, #year-categories td { overflow-wrap: anywhere; }
+#year-categories .hint { display: block; }
 .report-period { margin-bottom: .75rem; }
 .report-month { color: var(--accent); text-transform: capitalize; }
-#year-categories th[scope=row] { overflow-wrap: anywhere; }
 .summary div, table, .login { border: 1px solid var(--line); border-radius: 1rem; background: white; }
 .summary div { padding: 1rem 1.2rem; }
 dt, .hint { color: var(--muted); }

@@ -33,10 +33,14 @@ class YearController {
         model.addAttribute("months", BudgetPeriod.MONTHS);
         model.addAttribute("monthLink", year == current.getYear() ? current : YearMonth.of(year, 1));
         model.addAttribute("bufferDate", BudgetPeriod.startDate(report.cutoff()));
+        model.addAttribute("averageMonths", report.averageMonths().stream()
+                .map(month -> new MonthLink(month, BudgetPeriod.title(month))).toList());
         model.addAttribute("averagePeriod", BudgetPeriod.title(report.averageStart())
                 + " — " + BudgetPeriod.title(report.cutoff().minusMonths(1)));
         return "year";
     }
+
+    public record MonthLink(YearMonth period, String title) {}
 
     private static int validYear(int year) {
         if (year < 1 || year > 9999) {
