@@ -29,6 +29,10 @@ java --enable-native-access=ALL-UNNAMED -jar finance-lab-0.4.0.jar --spring.prof
 
 Open [the local budget](http://127.0.0.1:8080/) and sign in as `owner-a` with the printed password. March 2027 opens with 50,000 ₽ of actual income, 10,000 ₽ of investment contributions and 6,000 ₽ spent on food. Choose **Редактировать** to change a figure, then **Сохранить** to see the updated month. Stop the app with Ctrl+C. For a source build, empty budget or two-device walkthrough, see the [fixture guide](docs/budget-pilot-guide.md#run-the-local-fixture).
 
+## Hosted acceptance checks
+
+If Maven Central, loopback sockets or Chromium are unavailable locally, submit the change and its executable regression to CI. Use the dependency versions in the POM. The required `verify` job starts the built JAR against a temporary synthetic demo database and runs the Node tests in `src/test/js`, `src/test/browser` and, when present, `src/test/lighthouse`. Browser tests can reuse `demoPage` and `signIn` from `src/test/browser/fixture.cjs`. The check attaches reports to the tested Git revision. The product worker resumes review on success or uses the failed job's diagnostics to repair the change.
+
 ## Documentation
 
 [Wiki home](https://github.com/finance-lab-project/finance-lab/wiki) is a short guide to the demo, architecture and release process.

@@ -11,15 +11,26 @@ permissions:
 jobs:
   verify:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 45
     steps:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: '25'
-      - run: mvn --batch-mode --no-transfer-progress verify
+      - run: mvn --batch-mode --no-transfer-progress "-Dbudget.measurement.release=$(git rev-parse HEAD)" verify
       - name: Test sprint worker safeguards
         run: python3 -m unittest discover -s ops/agents -v
+      - name: Run JavaScript and hosted browser acceptance tests
+        run: bash ops/ci/hosted-acceptance.sh
+      - name: Retain synthetic acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-${{ github.event.pull_request.head.sha || github.sha }}
+          path: target/acceptance-evidence/
+          if-no-files-found: ignore
+          retention-days: 7

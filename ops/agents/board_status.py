@@ -10,6 +10,7 @@ COLUMNS = {
     "working": "In Progress",
     "review": "In Progress",
     "ci": "In Progress",
+    "verification": "In Progress",
     "waiting": "In Progress",
     "dependency": "Todo",
     "queued": "Todo",
@@ -18,6 +19,7 @@ COLUMNS = {
     "blocked": "Blocked",
 }
 UNBLOCKER = {
+    "verification": "Infrastructure executor",
     "working": "Product worker", "review": "Independent reviewer and sprint controller",
     "ci": "GitHub Actions", "waiting": "Sprint controller", "queued": "Sprint controller",
     "dependency": "Prerequisite issue owners", "blocked": "Maintainer", "owner": "Maintainer", "sign-in": "Maintainer",

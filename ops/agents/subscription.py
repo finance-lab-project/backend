@@ -88,9 +88,9 @@ def agent(workspace, prompt, schema, writable, on_ready=None):
     preflight()
     fields = {name: {"type": "string"} for name in schema}
     if not writable:
-        fields["decision"]["enum"] = ["approve", "changes", "blocked"]
+        fields["decision"]["enum"] = ["approve", "changes", "ci_required", "blocked"]
     else:
-        fields["decision"]["enum"] = ["implemented", "blocked"]
+        fields["decision"]["enum"] = ["implemented", "ci_required", "blocked"]
     with tempfile.TemporaryDirectory() as tmp:
         spec, output = Path(tmp, "schema.json"), Path(tmp, "result.json")
         spec.write_text(json.dumps({"type": "object", "properties": fields,
