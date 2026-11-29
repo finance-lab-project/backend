@@ -24,14 +24,15 @@ function initMonthForm() {
     const picker = main.querySelector("#period-picker");
     const dialog = main.querySelector("#unsaved-dialog");
     const error = main.querySelector("#request-error");
-    const fields = form.querySelectorAll("[data-saved]");
+    // Thymeleaf can omit data-saved for an empty original amount.
+    const fields = form.querySelectorAll(".actual-field input, [data-saved]");
     const shares = form.querySelectorAll("[data-history-share]");
     let destination;
 
     function markChanges() {
         let dirty = false;
         for (const field of fields) {
-            const changed = comparisonValue(field.value) !== comparisonValue(field.dataset.saved);
+            const changed = comparisonValue(field.value) !== comparisonValue(field.dataset.saved ?? "");
             field.classList.toggle("modified", changed);
             if (changed) dirty = true;
         }
@@ -59,8 +60,8 @@ function initMonthForm() {
             if (percent.disabled) return;
             const request = ++version;
             clearTimeout(timer);
-            if (comparisonValue(input.value) === comparisonValue(input.dataset.saved)) {
-                other.value = other.dataset.saved;
+            if (comparisonValue(input.value) === comparisonValue(input.dataset.saved ?? "")) {
+                other.value = other.dataset.saved ?? "";
                 unit.value = "amount";
                 return;
             }
@@ -141,15 +142,8 @@ function initMonthForm() {
     });
 
     picker.addEventListener("submit", event => {
-        const sameYear = Number(picker.elements.year.value) === Number(picker.elements.year.defaultValue);
-        const sameMonth = picker.elements.month.selectedOptions[0].defaultSelected;
-        if (sameYear && sameMonth) {
-            event.preventDefault();
-        } else {
-            const target = new URL(picker.action);
-            target.search = new URLSearchParams(new FormData(picker)).toString();
-            confirmNavigation(event, target);
-        }
+        if (event.defaultPrevented) return;
+        confirmNavigation(event, periodPickerDestination(picker));
     });
 
     yearLink.onclick = event => {
