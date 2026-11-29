@@ -15,14 +15,14 @@
     <form th:action="@{/logout}" method="post"><button class="text-button">Выйти</button></form>
 </header>
 <div class="layout">
-    <aside aria-label="Разделы Finance Lab">
-        <strong>Бюджет</strong>
-        <a class="nav-link" th:href="@{/}">Месяц</a>
-        <a class="nav-link" data-year-report th:href="@{/years/{y}(y=${period.year})}">Итоги</a>
-        <a class="nav-link" th:href="@{/settings}">Настройки</a>
-        <span class="selected" aria-current="page">Ввод истории</span>
-        <a class="nav-link" th:href="@{/investments}">Инвестиции</a>
-        <a class="nav-link" th:href="@{/fire}">FIRE</a>
+    <aside>
+        <nav th:replace="~{product-navigation :: sections('budget', @{/})}"></nav>
+        <nav class="budget-nav" aria-label="Страницы бюджета">
+            <a class="nav-link" th:href="@{/}">Месяц</a>
+            <a class="nav-link" data-year-report th:href="@{/years/{y}(y=${period.year})}">Итоги</a>
+            <a class="nav-link" th:href="@{/settings}">Настройки</a>
+            <span class="selected" aria-current="page">Ввод истории</span>
+        </nav>
     </aside>
     <main id="history">
         <div class="period-bar">
