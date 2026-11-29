@@ -2,6 +2,7 @@ package org.financelab.budget;
 
 import java.nio.file.Path;
 import java.time.YearMonth;
+import java.util.List;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.builder.SpringApplicationBuilder;
@@ -14,6 +15,8 @@ import org.springframework.web.context.support.GenericWebApplicationContext;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
+import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.model;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class InvestmentLedgerTest {
@@ -108,11 +111,63 @@ class InvestmentLedgerTest {
         }
     }
 
+    @Test
+    void selectedCatalogueIdentifierReopensAfterRestartWithoutCatalogue() throws Exception {
+        long accountId;
+        String path;
+        String selectedIsin;
+        try (var app = start(true)) {
+            var accounts = app.getBean(InvestmentStore.class);
+            accounts.addAccount("owner-a", "Synthetic brokerage");
+            accountId = accounts.read("owner-a", YearMonth.of(2026, 11)).getFirst().id();
+            path = "/investments/2026-11/accounts/" + accountId + "/ledger";
+            var mvc = mvc(app);
+            mvc.perform(get(path + "/instruments").principal(() -> "owner-a").param("q", "север"))
+                    .andExpect(status().isOk())
+                    .andExpect(jsonPath("$.length()").value(2))
+                    .andExpect(jsonPath("$[0].type").value("Акция"))
+                    .andExpect(jsonPath("$[1].type").value("Облигация"))
+                    .andExpect(jsonPath("$[1].isin").value("XX0000000025"));
+            mvc.perform(get(path + "/instruments").principal(() -> "owner-b").param("q", "север"))
+                    .andExpect(status().isNotFound());
+            selectedIsin = "XX0000000025";
+            mvc.perform(post(path).principal(() -> "owner-a")
+                    .param("date", "2026-11-29").param("type", "BUY")
+                    .param("currency", "RUB").param("instrument", selectedIsin)
+                    .param("units", "2").param("unitPrice", "3000"))
+                    .andExpect(status().isFound());
+        }
+
+        try (var app = start(false)) {
+            var mvc = mvc(app);
+            mvc.perform(get(path + "/instruments").principal(() -> "owner-a").param("q", selectedIsin))
+                    .andExpect(status().isServiceUnavailable());
+            var ledger = app.getBean(InvestmentLedger.class);
+            var purchase = ledger.read("owner-a", accountId).getFirst();
+            assertThat(purchase.instrument()).isEqualTo(selectedIsin);
+            mvc.perform(get(path).principal(() -> "owner-a"))
+                    .andExpect(status().isOk())
+                    .andExpect(model().attribute("entries", List.of(purchase)));
+            mvc.perform(post(path).principal(() -> "owner-a")
+                    .param("date", "2026-11-30").param("type", "BUY")
+                    .param("currency", "RUB").param("instrument", "MANUAL")
+                    .param("units", "1").param("unitPrice", "100"))
+                    .andExpect(status().isFound());
+            assertThat(ledger.read("owner-a", accountId)).extracting(InvestmentLedger.Entry::instrument)
+                    .containsExactly("MANUAL", selectedIsin);
+        }
+    }
+
     private GenericWebApplicationContext start() {
+        return start(false);
+    }
+
+    private GenericWebApplicationContext start(boolean syntheticCatalogue) {
         return (GenericWebApplicationContext) new SpringApplicationBuilder(FinanceLabApplication.class)
                 .profiles("fixture").contextFactory(webType -> new GenericWebApplicationContext(new MockServletContext()))
                 .run("--spring.datasource.url=jdbc:sqlite:" + directory.resolve("ledger.sqlite"),
                         "--budget.owner-a-password=fixture-owner-a", "--budget.owner-b-password=fixture-owner-b",
+                        "--budget.instrument-catalogue.synthetic=" + syntheticCatalogue,
                         "--spring.main.banner-mode=off", "--logging.level.root=WARN");
     }
 

@@ -6,6 +6,7 @@ import java.security.Principal;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
+import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 import org.financelab.budget.InvestmentLedger.Entry;
@@ -19,15 +20,27 @@ import org.springframework.web.bind.annotation.PathVariable;
 import org.springframework.web.bind.annotation.PostMapping;
 import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RequestParam;
+import org.springframework.web.bind.annotation.ResponseBody;
 import org.springframework.web.server.ResponseStatusException;
 
 @Controller
 @RequestMapping("/investments/{month}/accounts/{accountId}/ledger")
 class InvestmentLedgerController {
     private final InvestmentLedger ledger;
+    private final InstrumentCatalogue catalogue;
 
-    InvestmentLedgerController(InvestmentLedger ledger) {
+    InvestmentLedgerController(InvestmentLedger ledger, InstrumentCatalogue catalogue) {
         this.ledger = ledger;
+        this.catalogue = catalogue;
+    }
+
+    @GetMapping("/instruments")
+    @ResponseBody
+    List<InstrumentCatalogue.Instrument> search(Principal principal,
+                                                @PathVariable long accountId, @RequestParam("q") String q) {
+        ledger.accountName(PilotIdentity.ownerId(principal), accountId)
+                .orElseThrow(InvestmentLedgerController::notFound);
+        return catalogue.search(q);
     }
 
     @GetMapping

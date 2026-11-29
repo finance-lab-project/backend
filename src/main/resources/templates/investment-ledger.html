@@ -5,6 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Операции по счёту · Finance Lab</title>
     <link rel="stylesheet" th:href="@{/budget.css}">
+    <script defer th:src="@{/instrument-search.js}"></script>
 </head>
 <body>
 <header class="app-bar">
@@ -21,7 +22,8 @@
         <p th:if="${error}" class="error" role="alert" th:text="${error}"></p>
         <section aria-labelledby="add-transaction">
             <h2 id="add-transaction">Добавить операцию</h2>
-            <form th:replace="~{investment-transaction-form :: editor(${ledgerPath}, ${newFields}, 'Добавить')}"></form>
+            <form th:replace="~{investment-transaction-form :: editor(
+                       ${ledgerPath}, ${ledgerPath + '/instruments'}, ${newFields}, 'Добавить')}"></form>
         </section>
         <section aria-labelledby="transaction-history">
             <h2 id="transaction-history">История операций</h2>
@@ -36,7 +38,8 @@
                     <span>· Редактировать</span>
                 </summary>
                 <form th:replace="~{investment-transaction-form :: editor(
-                           ${ledgerPath + '/' + entry.id()}, ${draftId == entry.id() ? draft : entry.fields()}, 'Сохранить')}"></form>
+                           ${ledgerPath + '/' + entry.id()}, ${ledgerPath + '/instruments'},
+                           ${draftId == entry.id() ? draft : entry.fields()}, 'Сохранить')}"></form>
             </details>
         </section>
     </main>
