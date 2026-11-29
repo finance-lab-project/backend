@@ -31,6 +31,13 @@ class VerificationSetup(Exception):
     """Infrastructure can supply a hosted check for this issue."""
 
 
+class BranchConflict(Exception):
+    def __init__(self, pr):
+        self.number = pr["number"]
+        self.sha = pr["head"]["sha"]
+        super().__init__(f"PR #{self.number} at {self.sha[:10]} conflicts with main.")
+
+
 class Blocked(Exception):
     """The issue needs an updated specification or a smaller change."""
 
@@ -266,6 +273,23 @@ def reconcile_completion(receipt):
         receipt.unlink()
 
 
+def update_branch(pr):
+    if pr.get("mergeable") is False:
+        raise BranchConflict(pr)
+    # The list endpoint can omit mergeable even when the update endpoint reports a conflict.
+    path = endpoint(f"pulls/{pr['number']}/update-branch")
+    sha = pr["head"]["sha"]
+    result = subprocess.run(["gh", "api", path, "-X", "PUT", "-f", f"expected_head_sha={sha}"],
+                            capture_output=True, text=True, timeout=180)
+    if result.returncode:
+        diagnostic = (result.stdout + result.stderr).lower()
+        if "merge conflict between base and head" in diagnostic and "422" in diagnostic:
+            raise BranchConflict(pr)
+        if result.stderr:
+            print(result.stderr.rstrip(), file=sys.stderr)
+        result.check_returncode()
+
+
 def advance(issue, state, persist, report):
     number = issue["number"]
     branch = f"sprint/issue-{number}"
@@ -286,9 +310,7 @@ def advance(issue, state, persist, report):
     if pr:
         comparison = api(endpoint(f"compare/main...{sha}"))
         if comparison["behind_by"]:
-            if pr.get("mergeable") is False:
-                raise Blocked("The sprint branch conflicts with main")
-            api(endpoint(f"pulls/{pr['number']}/update-branch"), "-X", "PUT", "-f", f"expected_head_sha={sha}")
+            update_branch(pr)
             return
         status, detail = ci(sha)
         if status == "pending":
@@ -326,9 +348,9 @@ def advance(issue, state, persist, report):
                 return
             if cached["decision"] == "approve":
                 if pr.get("mergeable") is False:
-                    raise Blocked("The reviewed branch conflicts with main")
+                    raise BranchConflict(pr)
                 if pr.get("mergeable_state") == "behind":
-                    api(endpoint(f"pulls/{pr['number']}/update-branch"), "-X", "PUT", "-f", f"expected_head_sha={sha}")
+                    update_branch(pr)
                     return
                 if not pr.get("auto_merge"):
                     gh("pr", "merge", str(pr["number"]), "-R", REPO, "--squash", "--auto", "--match-head-commit", sha)
@@ -457,7 +479,16 @@ def prepare_status(issue):
                        persist, state.get("pr_url"), number)
         progress = state.get("progress", {})
         reason = progress.get("reason", "")
-        if progress.get("stage") == "blocked" and reason.startswith(
+        old_conflict = reason in {"The sprint branch conflicts with main", "The reviewed branch conflicts with main"}
+        if progress.get("stage") == "blocked" and old_conflict:
+            url = state.get("pr_url") or progress.get("pr") or ""
+            match = re.fullmatch(rf"https://github.com/{re.escape(REPO)}/pull/([1-9]\d*)", url)
+            if match:
+                state["branch_conflict"] = {"number": int(match[1]), "sha": None}
+                del state["blocked"]
+                transition(state, "conflict", reason, "Resolve the conflict on the sprint branch. "
+                           "The controller rechecks the PR automatically.", persist, url, number)
+        elif progress.get("stage") == "blocked" and reason.startswith(
                 ("Implementation produced no changes. ", "Two repair attempts exhausted. ")):
             if reason.startswith("Implementation produced no changes. "):
                 state["inspect_main"] = True
@@ -515,6 +546,19 @@ def tick():
 
         if state.get("blocked"):
             continue
+        conflict = state.get("branch_conflict")
+        if conflict:
+            try:
+                current_pr = api(endpoint(f"pulls/{conflict['number']}"))
+            except (subprocess.SubprocessError, OSError) as exc:
+                print(f"Could not recheck conflict on PR #{conflict['number']}: {exc}", file=sys.stderr)
+                continue
+            if (current_pr["state"] == "open" and conflict["sha"] in (None, current_pr["head"]["sha"])
+                    and current_pr.get("mergeable") is not True):
+                continue
+            del state["branch_conflict"]
+            report("queued", "The conflicted pull request changed or can merge again.",
+                   "Recheck the current branch, verification and review.")
         try:
             deps = [api(endpoint(f"issues/{n}")) for n in dependencies(issue["body"])]
             outstanding = [f"#{d['number']}" for d in deps if d["state"] != "closed"
@@ -532,6 +576,13 @@ def tick():
                 report("working", "The product worker claimed this issue.",
                        "The worker implements the acceptance examples.")
             advance(issue, state, persist, report)
+        except BranchConflict as exc:
+            state["branch_conflict"] = {"number": exc.number, "sha": exc.sha}
+            report("conflict", str(exc), "Resolve the conflict on the sprint branch. The controller "
+                   "continues other work and rechecks this PR automatically.")
+            if active.exists() and json.loads(active.read_text()) == issue["number"]:
+                active.unlink()
+            continue
         except OwnerAction as exc:
             report(exc.stage, str(exc), "Maintainer: restore the reported prerequisite. The controller will recheck it.")
             raise
