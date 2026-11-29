@@ -364,7 +364,7 @@ class MarchBudgetTest {
                     .status()).isEqualTo(302);
             assertInvestmentFigures(accounts.getFirst(), "", "");
             assertThat(accounts.getFirst().text()).contains("Нет записи за этот месяц.");
-            var coupon = Map.of("closingValue", "101 500", "creditedIncome", "1500");
+            var coupon = Map.of("closingValue", "101\u00a0500\u00a0₽", "creditedIncome", "1\u00a0500\u00a0₽");
             assertThat(desktop.postForm(accounts.getFirst(), coupon).status()).isEqualTo(302);
             assertThat(desktop.postForm(accounts.getLast(), Map.of("closingValue", "40000", "creditedIncome", "0"))
                     .status()).isEqualTo(302);
@@ -553,6 +553,37 @@ class MarchBudgetTest {
             assertThat(saved.expectFirst("#actual-contributions").text()).isEqualTo("15 002 ₽");
             var other = signedIn(app, "owner-b").get(MARCH).html();
             assertThat(other.expectFirst("#actual-contributions").text()).isEqualTo("10 000 ₽");
+        }
+    }
+
+    @Test
+    void formattedMoneyRoundTripsAndHistoryDistinguishesBlankFromExplicitZero() throws Exception {
+        try (var app = start()) {
+            var owner = signedIn(app, "owner-a");
+            Document edit = owner.get(EDIT).html();
+            assertThat(edit.expectFirst("#income[data-money]").attr("inputmode")).isEqualTo("decimal");
+            assertThat(edit.select("#percent-food[data-money]")).isEmpty();
+
+            var rejected = owner.save(edit, Map.of("income", "30\u00a0000,01\u00a0₽", "contributions", ""));
+            assertThat(rejected.status()).isEqualTo(422);
+            assertThat(rejected.html().expectFirst("#income").val()).isEqualTo("30\u00a0000,01\u00a0₽");
+            assertThat(rejected.html().expectFirst("#contributions").val()).isEmpty();
+            assertThat(owner.save(rejected.html(), Map.of("income", "30\u00a0000\u00a0₽",
+                    "contributions", "0\u00a0₽")).status()).isEqualTo(302);
+            assertThat(owner.get(MARCH).html().expectFirst("#actual-income").text()).isEqualTo("30 000 ₽");
+            var malformed = owner.save(owner.get(EDIT).html(), Map.of("income", "1\u00a00003 00\u00a0₽"));
+            assertThat(malformed.status()).isEqualTo(422);
+            assertThat(malformed.html().expectFirst("#error-income").text()).contains("целых рублях");
+
+            String past = "/history/2026-11";
+            Document history = owner.get(past).html();
+            var health = history.expectFirst("#amount-health[data-money]");
+            assertThat(health.attr("placeholder")).isEqualTo("0");
+            assertThat(health.val()).isEmpty();
+            assertThat(owner.saveHistory(history, Map.of("amount-health", "0\u00a0₽")).status()).isEqualTo(302);
+            Document saved = owner.get(past).html();
+            assertThat(saved.expectFirst("#amount-health").val()).isEqualTo("0");
+            assertThat(saved.expectFirst("#amount-leisure").val()).isEmpty();
         }
     }
 
@@ -1347,10 +1378,10 @@ class MarchBudgetTest {
         try (var app = start(false)) {
             var owner = signedIn(app, "owner-a");
             Document settings = owner.get("/settings").html();
-            var food = new PlanDraft.Row("", "Продукты", "essential", "amount", "4000");
+            var food = new PlanDraft.Row("", "Продукты", "essential", "amount", "4\u00a0000\u00a0₽");
             var health = new PlanDraft.Row("", "Здоровье", "essential", "amount", "1000");
             var leisure = new PlanDraft.Row("", "Досуг", "discretionary", "poolPercent", "100");
-            assertThat(owner.plan(settings, new PlanDraft("10000", "incomePercent", "40", List.of(food, health, leisure)))
+            assertThat(owner.plan(settings, new PlanDraft("10\u00a0000\u00a0₽", "incomePercent", "40", List.of(food, health, leisure)))
                     .status()).isEqualTo(204);
             String code = settingsDraft(owner.get("/settings").html()).rows().getFirst().code();
             String planKey = "plan-" + code;
