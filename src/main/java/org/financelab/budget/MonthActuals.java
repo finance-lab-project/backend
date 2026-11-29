@@ -40,7 +40,7 @@ record MonthActuals(Long income, Long contributions, Map<String, Long> spending)
             } else {
                 String input = draft.get(amountKey);
                 if (!row.actualRecorded() && input != null && input.isBlank()) continue;
-                long value = amount(amountKey, draft, errors);
+                long value = Rubles.parseField(amountKey, draft, errors);
                 spending.put(row.code(), value);
                 draft.put(percentKey, errors.containsKey(amountKey) ? "" : month.percent(value));
             }
@@ -55,16 +55,7 @@ record MonthActuals(Long income, Long contributions, Map<String, Long> spending)
 
     static Long figure(String key, boolean recorded, Map<String, String> draft, Map<String, String> errors) {
         if (!recorded && draft.getOrDefault(key, "").isBlank()) return null;
-        return amount(key, draft, errors);
-    }
-
-    static long amount(String key, Map<String, String> draft, Map<String, String> errors) {
-        try {
-            return Rubles.parse(draft.get(key));
-        } catch (IllegalArgumentException invalid) {
-            errors.put(key, invalid.getMessage());
-            return 0;
-        }
+        return Rubles.parseField(key, draft, errors);
     }
 
     static LocalDate correctionDate(YearMonth month, LocalDate referenceDate, Map<String, String> draft,

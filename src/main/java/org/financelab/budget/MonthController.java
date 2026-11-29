@@ -59,7 +59,7 @@ class MonthController {
                      @RequestParam Map<String, String> fields, Model model, HttpServletResponse response) {
         String owner = PilotIdentity.ownerId(principal);
         var errors = new HashMap<String, String>();
-        long balance = MonthActuals.amount("cardBalance", fields, errors);
+        long balance = Rubles.parseField("cardBalance", fields, errors);
         LocalDate date = null;
         try {
             date = LocalDate.parse(fields.getOrDefault("referenceDate", ""));

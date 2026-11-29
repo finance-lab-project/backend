@@ -87,8 +87,8 @@ class InvestmentController {
         String owner = PilotIdentity.ownerId(principal);
         requireValidYear(month.getYear());
         var errors = new HashMap<String, String>();
-        long closingValue = MonthActuals.amount("closingValue", fields, errors);
-        long creditedIncome = MonthActuals.amount("creditedIncome", fields, errors);
+        long closingValue = Rubles.parseField("closingValue", fields, errors);
+        long creditedIncome = Rubles.parseField("creditedIncome", fields, errors);
         if (!errors.isEmpty()) {
             var accounts = store.read(owner, month);
             if (accounts.stream().noneMatch(account -> account.id() == accountId)) {

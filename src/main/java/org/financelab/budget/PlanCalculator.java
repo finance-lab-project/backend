@@ -44,14 +44,15 @@ final class PlanCalculator {
             if ("discretionary".equals(row.group())) continue;
             if (!"essential".equals(row.group())) throw new IllegalArgumentException("Выберите группу категории.");
             boolean annual = "annual".equals(row.unit());
-            long annualTotal = annual ? amount(row.value()) : 0;
+            BigInteger annualTotal = annual ? Rubles.parseWhole(row.value()) : BigInteger.ZERO;
+            if (annualTotal.signum() < 0) throw new IllegalArgumentException("Плановая сумма не может быть отрицательной.");
             long monthly = switch (row.unit()) {
                 case "amount" -> amount(row.value());
-                case "annual" -> Fraction.of(annualTotal, 12).rounded().longValueExact();
+                case "annual" -> asRubles(new Fraction(annualTotal, BigInteger.valueOf(12)));
                 case "incomePercent" -> asRubles(fromIncomePercent(row.value(), income));
                 default -> throw new IllegalArgumentException("Укажите план необходимых расходов.");
             };
-            String year = annual ? Long.toString(annualTotal) : "";
+            String year = annual ? annualTotal.toString() : "";
             canonical.set(i, row.withValue(annual ? "annual" : "amount", annual ? year : Long.toString(monthly)));
             fields.set(i, new Fields(Long.toString(monthly), displayedPercent(monthly, income), "", year));
             needs = needs.add(BigInteger.valueOf(monthly));

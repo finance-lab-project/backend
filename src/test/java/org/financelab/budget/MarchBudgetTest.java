@@ -1,6 +1,7 @@
 package org.financelab.budget;
 
 import jakarta.servlet.Filter;
+import jakarta.servlet.SessionTrackingMode;
 import java.io.IOException;
 import java.math.BigInteger;
 import java.net.CookieManager;
@@ -43,6 +44,7 @@ import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.util.LinkedMultiValueMap;
+import org.springframework.web.context.WebApplicationContext;
 import org.springframework.web.context.support.GenericWebApplicationContext;
 import tools.jackson.databind.ObjectMapper;
 
@@ -57,6 +59,120 @@ class MarchBudgetTest {
     private static final String MARCH = "/months/2027-03";
     private static final String EDIT = MARCH + "?edit=true";
     @TempDir Path directory;
+
+    @Test
+    void openingBufferCanExceedTheRangeOfASingleSavedAmount() throws Exception {
+        try (var app = start(true)) {
+            var jdbc = app.getBean(JdbcClient.class);
+            for (String month : List.of("2027-01", "2027-02")) {
+                jdbc.sql("""
+                        INSERT INTO category_month (owner, period, category, plan, actual)
+                        VALUES ('owner-a', ?, 'food', ?, 0)
+                        ON CONFLICT (owner, period, category) DO UPDATE SET plan = excluded.plan, actual = 0
+                        """).param(month).param(Long.MAX_VALUE).update();
+            }
+            var owner = signedIn(app, "owner-a");
+            var march = owner.get(MARCH);
+            assertThat(march.status()).isEqualTo(200);
+            // Both opening buffers include the demo's 2,000-ruble food deficit from 2026.
+            String expected = "18 446 744 073 709 549 614 ₽";
+            assertThat(march.html().expectFirst("#row-food .buffer").text()).isEqualTo(expected);
+            var year = owner.get("/years/2027");
+            assertThat(year.status()).isEqualTo(200);
+            assertThat(year.html().expectFirst("#row-food .buffer").text()).isEqualTo(expected);
+        }
+    }
+
+    @Test
+    void reopensAfterSavingHistoricalActualsWhoseSumExceedsLongRange() throws Exception {
+        List<String> periods = List.of("2026-01", "2026-02");
+        String planningValue = """
+                SELECT value FROM planning_category
+                 WHERE owner = ? AND since = '2027-01' AND category = 'food'
+                """;
+        try (var app = start()) {
+            var owner = signedIn(app, "owner-a");
+            for (String period : periods) {
+                var history = owner.get("/history/" + period).html();
+                assertThat(owner.saveHistory(history, Map.of("amount-food", Long.toString(Long.MAX_VALUE))).status())
+                        .isEqualTo(302);
+            }
+            var jdbc = app.getBean(JdbcClient.class);
+            assertThat(jdbc.sql(planningValue).param("owner-a").query(String.class).single())
+                    .isEqualTo("288000");
+            jdbc.sql("""
+                    INSERT INTO category_month (owner, period, category, plan, actual)
+                    SELECT 'legacy-owner', period, category, plan, actual FROM category_month
+                     WHERE owner = 'owner-a' AND category = 'food' AND period <= '2027-01'
+                    """).update();
+        }
+        try (var reopened = start()) {
+            var jdbc = reopened.getBean(JdbcClient.class);
+            assertThat(jdbc.sql(planningValue).param("owner-a").query(String.class).single())
+                    .isEqualTo("288000");
+            assertThat(jdbc.sql(planningValue).param("legacy-owner").query(String.class).single())
+                    .isEqualTo("18446744073709791614");
+            var preview = settingsPreview(reopened, "legacy-owner");
+            assertThat(preview.fields()).singleElement().satisfies(food -> {
+                assertThat(food.annual()).isEqualTo("18446744073709791614");
+                assertThat(food.amount()).isEqualTo("1537228672809149301");
+            });
+            var owner = signedIn(reopened, "owner-a");
+            for (String period : periods) {
+                var month = owner.get("/months/" + period);
+                assertThat(month.status()).isEqualTo(200);
+                assertThat(month.html().expectFirst("#row-food .actual").text())
+                        .isEqualTo("9 223 372 036 854 775 807 ₽");
+            }
+        }
+    }
+
+    @Test
+    void legacySettingsKeepJanuaryPlanWithoutHistoryAndRespectRecordedZero() throws Exception {
+        try (var app = start()) {
+            var jdbc = app.getBean(JdbcClient.class);
+            for (String owner : List.of("absent", "zero")) {
+                jdbc.sql("INSERT INTO category_month VALUES (?, '2027-01', 'food', 7000, 0, 0)").param(owner).update();
+                int revision = owner.equals("zero") ? 1 : 0;
+                jdbc.sql("INSERT INTO category_month VALUES (?, '2026-12', 'food', 7000, 0, ?)").params(owner, revision).update();
+            }
+        }
+        try (var reopened = start()) {
+            var absent = settingsPreview(reopened, "absent").fields().getFirst();
+            assertThat(absent.amount()).isEqualTo("7000");
+            assertThat(absent.annual()).isEmpty();
+            var zero = settingsPreview(reopened, "zero").fields().getFirst();
+            assertThat(zero.amount()).isEqualTo("0");
+            assertThat(zero.annual()).isEqualTo("0");
+        }
+    }
+
+    private static PlanCalculator.Preview settingsPreview(ConfigurableApplicationContext app, String owner) throws Exception {
+        var response = mockMvc(app).perform(get("/settings").principal(() -> owner)
+                        .requestAttr("_csrf", new DefaultCsrfToken("X-CSRF-TOKEN", "_csrf", "fixture")))
+                .andExpect(status().isOk()).andReturn().getResponse();
+        var form = Jsoup.parse(response.getContentAsString(StandardCharsets.UTF_8)).expectFirst("#plan-form");
+        return JSON.readValue(form.attr("data-initial"), PlanCalculator.Preview.class);
+    }
+
+    @Test
+    void sessionsUseCookiesAndLogoutRequiresCsrf() throws Exception {
+        try (var app = startPilot("synthetic-session-password")) {
+            var web = (WebApplicationContext) app;
+            assertThat(web.getServletContext().getEffectiveSessionTrackingModes())
+                    .containsExactly(SessionTrackingMode.COOKIE);
+
+            var browser = new Browser(app);
+            browser.login("pilot-owner", "synthetic-session-password");
+            var month = browser.get(MARCH);
+            assertThat(month.status()).isEqualTo(200);
+            assertThat(browser.post("/logout", Map.of()).status()).isEqualTo(403);
+            assertThat(browser.get(MARCH).status()).isEqualTo(200);
+            var logout = month.html().expectFirst("form[action=\"/logout\"]");
+            assertThat(browser.postForm(logout, Map.of()).status()).isEqualTo(302);
+            assertThat(browser.get(MARCH).status()).isEqualTo(302);
+        }
+    }
 
     @Test
     void pilotReopensTheSameMonthFromAnotherSessionAndAfterCredentialRotation() throws Exception {
@@ -1023,7 +1139,7 @@ class MarchBudgetTest {
                 assertThat(row.buffer()).isEqualTo(BigInteger.valueOf(-200));
             });
             assertThat(store.read("owner-a", december.minusMonths(1)).categories()).singleElement()
-                    .satisfies(row -> assertThat(row.buffer()).isEqualTo(-200L));
+                    .satisfies(row -> assertThat(row.buffer()).isEqualTo(BigInteger.valueOf(-200)));
 
             assertThat(owner.saveHistory(owner.get(october).html(), Map.of("plan-food", "0")).status())
                     .isEqualTo(302);
@@ -1067,7 +1183,7 @@ class MarchBudgetTest {
             assertThat(store.read("owner-a", current).categories()).filteredOn(r -> r.code().equals("travel")).singleElement()
                     .satisfies(travel -> {
                         assertThat(travel.plan()).isEqualTo(35000L);
-                        assertThat(travel.buffer()).isEqualTo(correctionMonth == 1 ? 11000L : 40200L);
+                        assertThat(travel.buffer()).isEqualTo(BigInteger.valueOf(correctionMonth == 1 ? 11000 : 40200));
                     });
             assertThat(jdbc.sql("""
                     SELECT plan, actual FROM category_month WHERE owner = 'owner-a'
@@ -1138,7 +1254,7 @@ class MarchBudgetTest {
                 var food = restarted.getBean(MonthStore.class).read("owner-a", january).categories().getFirst();
                 assertThat(food.name()).isEqualTo("Groceries");
                 assertThat(food.plan()).isEqualTo(35000);
-                assertThat(food.buffer()).isEqualTo(11000);
+                assertThat(food.buffer()).isEqualTo(BigInteger.valueOf(11000));
                 assertThat(food.actualRecorded()).isFalse();
             }
         }
@@ -1367,7 +1483,7 @@ class MarchBudgetTest {
             assertThat(afterSave.spendingPlan()).isEqualTo(BigInteger.valueOf(420000));
             assertThat(afterSave.totalBuffer()).isEqualTo(BigInteger.valueOf(11000));
             assertThat(store.read("owner-a", february).categories()).singleElement()
-                    .satisfies(leisure -> assertThat(leisure.buffer()).isEqualTo(11000));
+                    .satisfies(leisure -> assertThat(leisure.buffer()).isEqualTo(BigInteger.valueOf(11000)));
 
             settings = plans.read("owner-a", january);
             var draft = settings.draft();
@@ -1437,7 +1553,7 @@ class MarchBudgetTest {
                     .singleElement().satisfies(leisure -> {
                         assertThat(leisure.plan()).isEqualTo(35000);
                         assertThat(leisure.actualRecorded()).isFalse();
-                        assertThat(leisure.buffer()).isEqualTo(11000);
+                        assertThat(leisure.buffer()).isEqualTo(BigInteger.valueOf(11000));
                     });
             var report = store.readYear("owner-a", 2028, february);
             assertThat(report.categories()).filteredOn(row -> row.code().equals("leisure")).singleElement()
@@ -1596,7 +1712,7 @@ class MarchBudgetTest {
                 assertThat(food.plan()).isEqualTo(35000);
                 assertThat(food.actual()).isZero();
                 assertThat(food.actualRecorded()).isFalse();
-                assertThat(food.buffer()).isEqualTo(11000);
+                assertThat(food.buffer()).isEqualTo(BigInteger.valueOf(11000));
             });
             var year = store.readYear("owner-a", 2028, january);
             assertThat(year.spendingPlan()).isEqualTo(BigInteger.valueOf(420000));

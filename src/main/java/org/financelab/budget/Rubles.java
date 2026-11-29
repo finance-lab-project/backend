@@ -1,8 +1,10 @@
 package org.financelab.budget;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
 import java.text.NumberFormat;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Objects;
 import java.util.regex.Pattern;
 import org.jspecify.annotations.Nullable;
@@ -26,16 +28,29 @@ public class Rubles {
      *         malformed, fractional, or outside the signed 64-bit range
      */
     static long parse(@Nullable String draft) {
+        try {
+            return parseWhole(draft).longValueExact();
+        } catch (ArithmeticException e) {
+            throw new IllegalArgumentException("Сумма слишком велика. Уменьшите её и попробуйте снова.");
+        }
+    }
+
+    static BigInteger parseWhole(@Nullable String draft) {
         String value = Objects.requireNonNullElse(draft, "")
                 .replace('\u00a0', ' ').replace('\u202f', ' ').strip().replace('−', '-');
         if (value.endsWith("₽")) value = value.substring(0, value.length() - 1).stripTrailing();
         if (!WHOLE_AMOUNT.matcher(value).matches()) {
             throw new IllegalArgumentException("Введите сумму в целых рублях, без копеек.");
         }
+        return new BigDecimal(value.replace(" ", "").replace(',', '.')).toBigIntegerExact();
+    }
+
+    static long parseField(String key, Map<String, String> draft, Map<String, String> errors) {
         try {
-            return new BigDecimal(value.replace(" ", "").replace(',', '.')).longValueExact();
-        } catch (ArithmeticException e) {
-            throw new IllegalArgumentException("Сумма слишком велика. Уменьшите её и попробуйте снова.");
+            return parse(draft.get(key));
+        } catch (IllegalArgumentException invalid) {
+            errors.put(key, invalid.getMessage());
+            return 0;
         }
     }
 

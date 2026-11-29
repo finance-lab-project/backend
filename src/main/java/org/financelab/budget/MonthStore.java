@@ -154,16 +154,23 @@ class MonthStore {
     private MonthBudget read(String owner, YearMonth month, YearMonth current, boolean withBuffer) {
         var terms = plans.terms(owner, month);
         var catalogue = month.isBefore(current) ? plans.terms(owner, current) : terms;
+        var buffers = new HashMap<String, BigInteger>();
+        if (withBuffer) {
+            jdbc.sql("""
+                    SELECT category, plan, actual FROM category_month WHERE owner = ? AND period < ?
+                    """).params(owner, (month.isBefore(current) ? month : current).toString()).query(rs -> {
+                var balance = BigInteger.valueOf(rs.getLong("plan")).subtract(BigInteger.valueOf(rs.getLong("actual")));
+                buffers.merge(rs.getString("category"), balance, BigInteger::add);
+            });
+        }
         var categories = jdbc.sql(readMonthSql)
                 .param("owner", owner).param("period", month.toString())
                 .param("last", month.toString())
                 .param("since", terms == null ? "" : terms.since())
                 .param("catalogueSince", catalogue == null ? "" : catalogue.since())
-                .param("withBuffer", withBuffer)
-                .param("cutoff", (month.isBefore(current) ? month : current).toString())
                 .query((rs, index) -> new MonthBudget.Category(rs.getString("category"), rs.getString("name"),
                         rs.getString("kind"), rs.getLong("plan"), rs.getLong("actual"),
-                        rs.getBoolean("actual_recorded"), rs.getLong("opening_buffer")))
+                        rs.getBoolean("actual_recorded"), buffers.getOrDefault(rs.getString("category"), BigInteger.ZERO)))
                 .list();
         return new MonthBudget(terms, figures(owner, month), categories);
     }

@@ -125,8 +125,8 @@ class HistoryController {
             boolean actualMissing = draft.getOrDefault(actualKey, "").isBlank();
             if (!row.recorded() && planMissing && actualMissing) continue;
 
-            long plan = planMissing ? row.effectivePlan() : MonthActuals.amount(planKey, draft, errors);
-            long actual = !row.actualRecorded() && actualMissing ? 0 : MonthActuals.amount(actualKey, draft, errors);
+            long plan = planMissing ? row.effectivePlan() : Rubles.parseField(planKey, draft, errors);
+            long actual = !row.actualRecorded() && actualMissing ? 0 : Rubles.parseField(actualKey, draft, errors);
             if (plan < 0) errors.put(planKey, "Плановая сумма не может быть отрицательной.");
             categories.add(new HistoricalEdit(row.code(), plan, actual, !actualMissing, !planMissing));
         }

@@ -68,7 +68,7 @@ public record MonthBudget(@Nullable Terms terms, Figures figures, List<Category>
      * @param actualRecorded whether an actual was recorded
      * @param buffer balance carried from earlier months, in whole rubles
      */
-    public record Category(String code, String name, String group, long plan, long actual, boolean actualRecorded, long buffer) {
+    public record Category(String code, String name, String group, long plan, long actual, boolean actualRecorded, BigInteger buffer) {
         /**
          * Creates a saved category row.
          * @param code stable category identifier
@@ -92,7 +92,7 @@ public record MonthBudget(@Nullable Terms terms, Figures figures, List<Category>
 
         /** {@return the remaining amount including the opening buffer, in whole rubles} */
         public BigInteger available() {
-            return remainder().add(BigInteger.valueOf(buffer));
+            return remainder().add(buffer);
         }
     }
 }
