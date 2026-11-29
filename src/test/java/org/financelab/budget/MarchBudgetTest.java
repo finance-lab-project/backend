@@ -29,11 +29,14 @@ import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.api.extension.ExtendWith;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.CsvSource;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
 import org.springframework.boot.builder.SpringApplicationBuilder;
+import org.springframework.boot.test.system.CapturedOutput;
+import org.springframework.boot.test.system.OutputCaptureExtension;
 import org.springframework.context.ConfigurableApplicationContext;
 import org.springframework.core.io.ByteArrayResource;
 import org.springframework.core.io.ClassPathResource;
@@ -285,6 +288,93 @@ class MarchBudgetTest {
     }
 
     private record RequestSample(long nanos, boolean error) {}
+
+    @Test
+    void privacyPolicyIsAvailableBeforeSignInAndFromSignedInPages() throws Exception {
+        String password = "synthetic-privacy-test-password";
+        try (var app = startPilot(password)) {
+            var browser = new Browser(app);
+            var publicPolicy = browser.get("/privacy");
+            assertThat(publicPolicy.status()).isEqualTo(200);
+            assertThat(publicPolicy.html().select("main h2").eachText()).containsExactly(
+                    "Вход и сессия", "Данные бюджета", "Журналы приложения", "Аналитика");
+            assertThat(publicPolicy.html().select("form, script")).isEmpty();
+            assertThat(publicPolicy.html().selectFirst("main").text()).contains(
+                    "Yandex Cloud Object Storage",
+                    "подтвердить при запуске пилота",
+                    "фактическими расходами",
+                    "в защищённом журнале вне сервера пилота",
+                    "Сообщения об ошибках могут содержать сведения о запросе.");
+
+            var login = browser.get("/login");
+            assertThat(login.status()).isEqualTo(200);
+            assertThat(login.html().select("main p:has(a[href=/privacy]) + form[action=/login]")).hasSize(1);
+            assertThat(login.html().select("footer a[href=/privacy]")).hasSize(1);
+            assertThat(browser.get(MARCH).status()).isEqualTo(302);
+
+            browser.login("pilot-owner", password);
+            for (String path : List.of(MARCH, EDIT, "/settings", "/history/2027-02", "/years/2027", "/investments/2027-03", "/fire")) {
+                var page = browser.get(path);
+                assertThat(page.status()).as(path).isEqualTo(200);
+                assertThat(page.html().select("footer a[href=/privacy]")).as(path).hasSize(1);
+            }
+            var accounts = app.getBean(InvestmentStore.class);
+            accounts.addAccount(PilotIdentity.ID, "Synthetic brokerage");
+            long id = accounts.read(PilotIdentity.ID, YearMonth.of(2027, 3)).getFirst().id();
+            var ledger = browser.get("/investments/2027-03/accounts/" + id + "/ledger");
+            assertThat(ledger.status()).isEqualTo(200);
+            assertThat(ledger.html().select("footer a[href=/privacy]")).hasSize(1);
+            var signedInPolicy = browser.get("/privacy");
+            assertThat(signedInPolicy.status()).isEqualTo(200);
+            assertThat(signedInPolicy.html().selectFirst("main").text())
+                    .isEqualTo(publicPolicy.html().selectFirst("main").text());
+        }
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void rejectedFormValuesStayOutOfApplicationLogs(CapturedOutput output) throws Exception {
+        String password = "synthetic-privacy-test-password";
+        String marker = "synthetic-private-planning-income";
+        try (var app = startPilot(password)) {
+            var browser = new Browser(app);
+            browser.login("pilot-owner", password);
+            var page = browser.get(EDIT);
+            var response = browser.post("/months/linked-value", Map.of(
+                    "unit", "percent", "value", "10", "planningIncome", marker, "_csrf", csrf(page.html())));
+
+            assertThat(output.getAll().contains(marker)).as("application logs contain the rejected value").isFalse();
+            assertThat(response.status()).isEqualTo(400);
+            assertThat(response.html().body().text()).isEqualTo("Укажите корректный плановый доход.");
+            var token = csrf(page.html());
+            String invalidAccount = "synthetic-invalid-account-id";
+            String invalidKind = "synthetic-invalid-product-type";
+            var accounts = browser.post("/fire/accounts", Map.of("accountIds", invalidAccount, "_csrf", token));
+            var investment = browser.post("/investments/2027-03/accounts", Map.of(
+                    "kind", invalidKind, "name", "Synthetic account", "_csrf", token));
+            for (var rejected : List.of(accounts, investment)) {
+                assertThat(rejected.status()).isEqualTo(400);
+                assertThat(rejected.html().body().text()).isEqualTo("Проверьте значение поля.");
+            }
+            assertThat(output.getAll()).doesNotContain(invalidAccount, invalidKind);
+        }
+    }
+
+    @Test
+    void linkedValuesAcceptValidAmountAndPercentInputs() throws Exception {
+        try (var app = start()) {
+            var owner = signedIn(app, "owner-a");
+            var token = csrf(owner.get(EDIT).html());
+            var amount = owner.post("/months/linked-value", Map.of("unit", "amount", "value", "125",
+                    "planningIncome", "500", "_csrf", token));
+            assertThat(amount.status()).isEqualTo(200);
+            assertThat(amount.html().body().text()).isEqualTo("25");
+            var percent = owner.post("/months/linked-value", Map.of("unit", "percent", "value", "20",
+                    "planningIncome", "500", "_csrf", token));
+            assertThat(percent.status()).isEqualTo(200);
+            assertThat(percent.html().body().text()).isEqualTo("100");
+        }
+    }
 
     @Test
     void pilotReopensTheSameMonthFromAnotherSessionAndAfterCredentialRotation() throws Exception {
