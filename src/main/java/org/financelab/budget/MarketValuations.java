@@ -19,6 +19,8 @@ class MarketValuations {
     private static final int STALE_AFTER_DAYS = 7;
     private static final String SYNTHETIC_SOURCE = "Синтетические данные (формат MOEX)";
     private static final List<Quote> DEMO_QUOTES = List.of(
+            new Quote("FXDEMO", LocalDate.of(2026, 11, 27), "DEMO-S", "USD",
+                    new BigDecimal("60"), null, null),
             new Quote("XX0000000017", LocalDate.of(2026, 11, 26), "DEMO-S", "RUB",
                     new BigDecimal("115"), null, null),
             new Quote("XX0000000017", LocalDate.of(2026, 11, 27), "DEMO-S", "RUB",

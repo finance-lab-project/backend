@@ -17,6 +17,9 @@
                 <input name="currency" type="text" pattern="[A-Za-z]{3}" maxlength="3" required
                        th:value="${fields.get('currency')}">
             </label>
+            <label>Фактический курс, ₽ за единицу валюты
+                <input name="exchangeRate" type="text" inputmode="decimal" th:value="${fields.get('exchangeRate')}">
+            </label>
             <label>Код инструмента или ISIN
                 <input name="instrument" type="text" maxlength="120" th:value="${fields.get('instrument')}">
             </label>

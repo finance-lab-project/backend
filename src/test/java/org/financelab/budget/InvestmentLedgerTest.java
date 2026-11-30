@@ -1,7 +1,6 @@
 package org.financelab.budget;
 
 import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -180,14 +179,14 @@ class InvestmentLedgerTest {
                     .andExpect(status().isFound());
             var february = YearMonth.of(2027, 2);
             assertThat(app.getBean(InvestmentLedger.class).income("owner-a", february, february))
-                    .containsEntry(new InvestmentLedger.IncomeKey(42, february), BigInteger.valueOf(800));
+                    .containsEntry(new InvestmentLedger.IncomeKey(42, february), new InvestmentLedger.Payout(BigDecimal.valueOf(800)));
             mvc.perform(get("/investments/2027-02").principal(() -> "owner-a"))
                     .andExpect(status().isOk())
-                    .andExpect(model().attribute("portfolioIncome", BigInteger.valueOf(1200)));
+                    .andExpect(model().attribute("portfolioIncome", BigDecimal.valueOf(1200)));
             assertThat(app.getBean(InvestmentStore.class).read("owner-a", february).getFirst().income())
-                    .isEqualTo(BigInteger.valueOf(1200));
+                    .isEqualTo(BigDecimal.valueOf(1200));
             assertThat(app.getBean(FireStore.class).incomeHistory("owner-a", february).getFirst().credited())
-                    .isEqualTo(BigInteger.valueOf(1200));
+                    .isEqualTo(BigDecimal.valueOf(1200));
             mvc.perform(post(path + "/opening").principal(() -> "owner-b")
                     .param("openingDate", "2027-03-01").param("openingValue", "250000"))
                     .andExpect(status().isNotFound());
@@ -223,21 +222,21 @@ class InvestmentLedgerTest {
                     .containsExactly("2027-03-03", "2027-03-02", "2027-03-02", "2027-03-01", "2027-02-28");
             var legacy = accounts.read("owner-a", february).getFirst();
             assertThat(legacy.figures()).isEqualTo(new InvestmentStore.Figures(250_000, 1200));
-            assertThat(legacy.income()).isEqualTo(BigInteger.valueOf(1200));
+            assertThat(legacy.income()).isEqualTo(BigDecimal.valueOf(1200));
             var transition = accounts.read("owner-a", march).getFirst();
             assertThat(transition.figures()).isNull();
             assertThat(transition.value()).isEqualTo(250_000L);
             assertThat(transition.previousValue()).isEqualTo(250_000L);
-            assertThat(transition.income()).isEqualTo(BigInteger.valueOf(1200));
+            assertThat(transition.income()).isEqualTo(BigDecimal.valueOf(1200));
             mvc(app).perform(get("/investments/2027-03").principal(() -> "owner-a"))
                     .andExpect(status().isOk())
-                    .andExpect(model().attribute("portfolioValue", BigInteger.valueOf(250_000)))
-                    .andExpect(model().attribute("portfolioIncome", BigInteger.valueOf(1200)));
+                    .andExpect(model().attribute("portfolioValue", ExchangeRates.money(BigDecimal.valueOf(250_000))))
+                    .andExpect(model().attribute("portfolioIncome", BigDecimal.valueOf(1200)));
             assertThat(fire.accounts("owner-a")).containsExactly(
                     new FireStore.Account(42, legacy.name(), true, march, 250_000L, "2027-03-01"));
             assertThat(fire.incomeHistory("owner-a", march)).containsExactly(
-                    new FireStore.AccountIncome(february, legacy.name(), BigInteger.valueOf(1200), true),
-                    new FireStore.AccountIncome(march, legacy.name(), BigInteger.valueOf(1200), false));
+                    new FireStore.AccountIncome(february, legacy.name(), new InvestmentLedger.Payout(BigDecimal.valueOf(1200)), true),
+                    new FireStore.AccountIncome(march, legacy.name(), new InvestmentLedger.Payout(BigDecimal.valueOf(1200)), false));
         }
     }
 
@@ -262,10 +261,11 @@ class InvestmentLedgerTest {
                     .param("type", "COUPON").param("currency", "RUB").param("amount", "300"))
                     .andExpect(status().isFound());
 
-            var controller = new FireController(fire, new BudgetPeriod(month.plusMonths(1).toString()));
+            var controller = new FireController(fire, new BudgetPeriod(month.plusMonths(1).toString()),
+                    app.getBean(CurrencyBalances.class));
             var partial = new ExtendedModelMap();
             controller.fire(() -> "owner-a", partial);
-            assertThat(partial.get("incomeTotal")).isEqualTo(BigInteger.valueOf(300));
+            assertThat(partial.get("incomeTotal")).isEqualTo(BigDecimal.valueOf(300));
             assertThat(partial).doesNotContainKeys("incomeAverage", "incomePercentage");
             assertThat(partial.get("incomeGaps")).isEqualTo(List.of(
                     new FireController.IncomeGap(month, BudgetPeriod.title(month), List.of("Synthetic brokerage"))));
@@ -275,7 +275,7 @@ class InvestmentLedgerTest {
                     .andExpect(status().isFound());
             var complete = new ExtendedModelMap();
             controller.fire(() -> "owner-a", complete);
-            assertThat(complete.get("incomeTotal")).isEqualTo(BigInteger.valueOf(325));
+            assertThat(complete.get("incomeTotal")).isEqualTo(BigDecimal.valueOf(325));
             assertThat(complete.get("incomeAverage")).isEqualTo(BigDecimal.valueOf(325));
             assertThat(complete.get("incomePercentage")).isEqualTo("32,5");
             assertThat(complete.get("incomeGaps")).isEqualTo(List.of());

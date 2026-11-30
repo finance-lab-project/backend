@@ -29,8 +29,10 @@
                                   th:text="${observationTitle}"></time>
                             <span th:if="${observationMonth == null}">Нет данных</span>
                         </dd></div>
-                    <div><dt>Капитал на выбранных счетах</dt>
+                    <div><dt th:text="|Остаток на конец месяца · ${observationTitle == null ? valuationDate : observationTitle}|"></dt>
                         <dd id="fire-capital" th:text="${capital == null ? 'Нет полной оценки' : @rubles.display(capital)}"></dd></div>
+                    <div><dt th:text="|Рыночная стоимость по операциям · ${valuationDate}|"></dt>
+                        <dd id="fire-market-capital" th:text="${marketCapital == null ? 'Нет полной оценки' : @rubles.display(marketCapital)}"></dd></div>
                     <div><dt>Цель по капиталу</dt>
                         <dd id="capital-target" th:text="${capitalGoal == null ? 'Цель не задана' : @rubles.display(capitalGoal)}"></dd></div>
                     <div th:if="${percentage != null}"><dt>Достигнуто</dt>
@@ -38,6 +40,7 @@
                     <div th:if="${remaining != null}"><dt>Осталось накопить</dt>
                         <dd id="capital-remaining" th:text="${@rubles.display(remaining)}"></dd></div>
                 </dl>
+                <a th:href="@{/exchange-rates(date=${valuationDate})}">Курсы валют</a>
                 <p th:each="account : ${openingValuations}" class="hint">
                     <span th:text="|${account.name()} · начальная позиция|"></span>
                     <time th:datetime="${account.openingDate()}" th:text="${account.openingDate()}"></time>
@@ -59,8 +62,8 @@
                     <time th:attr="datetime=${incomeLast}" th:text="${incomeLastTitle}"></time>
                 </p>
                 <dl class="summary monthly-figures">
-                    <div th:if="${incomeTotal != null}"><dt>Зачислено по сохранённым данным</dt>
-                        <dd id="income-total" th:text="${@rubles.display(incomeTotal)}"></dd></div>
+                    <div th:if="${incomeTotal != null or missingIncomeRate == true}"><dt>Зачислено по сохранённым данным</dt>
+                        <dd id="income-total" th:text="${missingIncomeRate == true ? 'Неполный итог в ₽ · нет сохранённого курса' : @rubles.display(incomeTotal)}"></dd></div>
                     <div th:if="${incomeAverage != null}"><dt>В среднем в месяц<br><span th:text="${incomeDuration}"></span></dt>
                         <dd id="income-average" th:text="${@rubles.display(incomeAverage)}"></dd></div>
                     <div><dt>Цель по доходу в месяц</dt>
@@ -111,6 +114,9 @@
                         <input type="checkbox" name="accountIds" th:value="${account.id()}" th:checked="${account.selected()}">
                         <span th:text="${account.name()}"></span>
                     </label>
+                    <th:block th:if="${account.selected()}">
+                        <dl th:replace="~{currency-values :: account(${accountValues.get(account.id())})}"></dl>
+                    </th:block>
                 </div>
                 <p th:if="${accountsError}" th:text="${accountsError}" class="error" role="alert"></p>
                 <button type="submit" class="primary">Сохранить выбор счетов</button>

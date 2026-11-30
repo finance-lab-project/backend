@@ -34,18 +34,26 @@
         <section aria-labelledby="investment-period">
             <h2 id="investment-period" th:text="${title}"></h2>
             <dl class="summary monthly-figures">
-                <div><dt>Стоимость портфеля</dt>
+                <div><dt th:text="|Остаток на конец месяца · ${title}|"></dt>
                     <dd id="portfolio-value" th:text="${portfolioValue == null ? 'Нет полной оценки' : @rubles.display(portfolioValue)}"></dd></div>
+                <div><dt th:text="|Рыночная стоимость по операциям · ${valuationDate}|"></dt>
+                    <dd id="market-portfolio-value" th:text="${marketPortfolioValue == null ? 'Нет полной оценки' : @rubles.display(marketPortfolioValue)}"></dd></div>
                 <div><dt th:text="|Стоимость портфеля · ${previousTitle}|"></dt>
                     <dd id="previous-value" th:text="${previousValue == null ? 'Нет полной оценки' : @rubles.display(previousValue)}"></dd></div>
                 <div><dt th:text="|Изменение стоимости · ${previousTitle} → ${title}|"></dt>
                     <dd id="value-change" th:text="${valueChange == null ? 'Нет данных для сравнения' :
                             (valueChange.signum() > 0 ? '+' : '') + @rubles.display(valueChange)}"></dd></div>
                 <div><dt>Зачисленный доход</dt>
-                    <dd id="portfolio-income" th:text="${portfolioIncome == null ? 'Нет полного итога' : @rubles.display(portfolioIncome)}"></dd></div>
+                    <dd id="portfolio-income" th:text="${missingIncomeRate ? 'Неполный итог в ₽ · нет сохранённого курса' : portfolioIncome == null ? 'Нет полного итога' : @rubles.display(portfolioIncome)}"></dd></div>
                 <div><dt><a th:href="@{/months/{p}(p=${period})}">Взносы из бюджета</a></dt>
-                    <dd id="budget-contributions" th:text="${contributions == null ? 'Нет записи в бюджете' : @rubles.display(contributions)}"></dd></div>
+                    <dd id="budget-contributions">
+                        <span th:if="${budgetContributions == null}">Нет записи в бюджете</span>
+                        <th:block th:if="${budgetContributions != null}">
+                            <th:block th:replace="~{currency-values :: budgetTotal(${budgetContributions})}"></th:block>
+                        </th:block>
+                    </dd></div>
             </dl>
+            <a th:href="@{/exchange-rates(date=${valuationDate})}">Курсы валют</a>
         </section>
         <section aria-label="Добавление счёта">
             <p th:if="${accountAdded}" class="notice" role="status">Счёт добавлен.</p>
@@ -73,7 +81,7 @@
                 включайте в доход один раз. Исключите личные переводы и изменение цен.
                 Стоимость счёта укажите как в отчёте, даже если купон уже учтён в ней.
                 Если зачислений не было, введите 0.
-                Пока месячная запись отсутствует, учитываются рублёвые выплаты из операций по счёту.
+                Пока месячная запись отсутствует, учитываются выплаты из операций по счёту по сохранённому курсу.
             </p>
             <form th:each="account : ${accounts}" class="investment-account" th:id="|account-${account.id()}|"
                   th:action="@{/investments/{p}/accounts/{id}(p=${period},id=${account.id()})}" method="post"
@@ -84,19 +92,27 @@
                     <legend th:text="${account.name()}"></legend>
                     <p class="hint" th:text="${account.kind().label()}"></p>
                     <p th:if="${figures == null}" class="hint">Нет записи за этот месяц.</p>
+                    <p th:if="${account.missingIncomeRate()}" class="hint" data-ledger-income>Доход по операциям · нет сохранённого курса.</p>
                     <p th:if="${figures == null and account.income() != null}" class="hint" data-ledger-income
                        th:text="|Доход по операциям · ${@rubles.display(account.income())}|"></p>
                     <p th:if="${figures == null and account.value() != null}" class="hint"
                        th:text="|Начальная позиция · ${account.openingDate()} · ${@rubles.display(account.value())}|"></p>
                     <p th:if="${savedAccount == account.id()}" class="notice" role="status">Данные сохранены.</p>
+                    <dl th:replace="~{currency-values :: account(${accountValues.get(account.id())})}"></dl>
                     <div class="field-grid">
                         <label><span th:text="${account.kind().name() == 'INVESTMENT' ? 'Стоимость на конец месяца, ₽' : 'Остаток на конец месяца, ₽'}"></span>
-                            <input data-money type="text" inputmode="decimal" autocomplete="off" name="closingValue" required
+                            <input data-money type="text" inputmode="decimal" autocomplete="off" name="closingValue"
                                    th:value="${editing ? draft.get('closingValue') : (figures == null ? '' : @rubles.number(figures.closingValue()))}"
                                    th:attr="aria-invalid=${valueError != null},aria-describedby=${valueError != null ? 'value-error-' + account.id() : null}">
                             <small th:if="${valueError != null}" th:id="|value-error-${account.id()}|"
                                    class="error" role="alert" th:text="${valueError}"></small>
                         </label>
+                        <details th:open="${editing or accountValues.get(account.id()).closing().parts().size() > 1}">
+                            <summary>Дополнительный остаток в RUB, USD и EUR</summary>
+                            <th:block th:replace="~{currency-values :: inputs('closingValue', 'Остаток на конец месяца',
+                                ${editing ? draft : closingInputs.get(account.id())}, ${closingInputs.get(account.id())},
+                                ${editing ? errors : emptyErrors})}"></th:block>
+                        </details>
                         <label>Зачисленный доход, ₽
                             <input data-money type="text" inputmode="decimal" autocomplete="off" name="creditedIncome" required
                                    th:value="${editing ? draft.get('creditedIncome') : (figures == null ? '' : @rubles.number(figures.creditedIncome()))}"

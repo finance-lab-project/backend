@@ -23,6 +23,14 @@ test('ledger transition counts a reinvested coupon once and excludes both legs o
         await entries.nth(count).waitFor();
     };
 
+    // The hosted browser suites share owner-b. Give its other accounts an explicit
+    // zero February snapshot so this scenario can check the complete portfolio total.
+    await page.goto('/investments/2027-02');
+    for (const form of await page.locator('.investment-account').all()) {
+        await fill(form, { closingValue: '0', creditedIncome: '0' });
+        await form.getByRole('status').waitFor();
+    }
+
     const budgetIncome = '123456₽';
     const contributions = '7500₽';
     await page.goto('/months/2027-02?edit=true');
@@ -76,6 +84,8 @@ test('ledger transition counts a reinvested coupon once and excludes both legs o
 
     await page.goto('/fire');
     const selection = page.locator('#fire-accounts-form');
+    const checked = selection.locator('input[type=checkbox]:checked');
+    while (await checked.count()) await checked.first().uncheck();
     await selection.getByRole('checkbox', { name, exact: true }).check();
     await selection.getByRole('checkbox', { name: destinationName, exact: true }).check();
     await selection.locator('button[type="submit"]').click();

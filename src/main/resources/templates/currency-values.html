@@ -1,6 +1,19 @@
 <!doctype html>
 <html lang="ru" xmlns:th="http://www.thymeleaf.org">
 <body>
+<dl th:fragment="account(values)" class="summary account-valuations">
+    <div>
+        <dt th:text="|${values.openingBalance() ? 'Начальная позиция' : 'Остаток на конец месяца'} · ${values.closing().date()}|"></dt>
+        <dd data-closing-rub th:text="${values.closing().total() == null ? 'Нет полной оценки · ' + values.closing().missing() : @rubles.display(values.closing().total())}"></dd>
+        <dd th:each="part : ${values.closing().parts()}" th:unless="${part.currency() == 'RUB' and part.amount().signum() == 0}"
+            th:insert="~{currency-values :: original(${part})}"></dd>
+    </div>
+    <div>
+        <dt th:text="|Рыночная стоимость по операциям · ${values.market().date()}|"></dt>
+        <dd data-market-rub th:text="${values.market().total() == null ? 'Нет полной оценки · ' + values.market().missing() : @rubles.display(values.market().total())}"></dd>
+        <dd th:each="part : ${values.market().parts()}" th:insert="~{currency-values :: original(${part})}"></dd>
+    </div>
+</dl>
 <span th:fragment="original(part)">
     <span th:text="|${part.amount().toPlainString()} ${part.currency()}|"></span>
     <small th:if="${part.currency() != 'RUB'}" th:text="${part.rate() == null ? ' · Нет курса' : ' · ' + part.rate().details()}"></small>

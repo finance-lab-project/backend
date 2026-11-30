@@ -2,7 +2,6 @@ package org.financelab.budget;
 
 import jakarta.servlet.http.HttpServletResponse;
 import java.math.BigDecimal;
-import java.math.BigInteger;
 import java.math.RoundingMode;
 import java.security.Principal;
 import java.time.YearMonth;
@@ -29,10 +28,12 @@ class FireController {
 
     private final FireStore store;
     private final BudgetPeriod period;
+    private final CurrencyBalances currencies;
 
-    FireController(FireStore store, BudgetPeriod period) {
+    FireController(FireStore store, BudgetPeriod period, CurrencyBalances currencies) {
         this.store = store;
         this.period = period;
+        this.currencies = currencies;
     }
 
     @GetMapping
@@ -56,15 +57,27 @@ class FireController {
             model.addAttribute("observationMonth", selected.getFirst().month());
             model.addAttribute("observationTitle", BudgetPeriod.title(selected.getFirst().month()));
         }
-        if (!selected.isEmpty() && missing.isEmpty()) {
-            BigInteger capital = selected.stream().map(account -> BigInteger.valueOf(account.balance()))
-                    .reduce(BigInteger.ZERO, BigInteger::add);
+        var values = new LinkedHashMap<Long, CurrencyBalances.AccountValues>();
+        YearMonth reportingMonth = selected.isEmpty() || selected.getFirst().month() == null
+                ? period.currentInMoscow() : selected.getFirst().month();
+        var marketDate = currencies.valuationDate(reportingMonth);
+        for (var account : selected) {
+            values.put(account.id(), currencies.account(owner, account.id(), reportingMonth, account.balance(),
+                    currencies.closing(account.id(), reportingMonth), account.openingDate(), marketDate));
+        }
+        model.addAttribute("accountValues", values);
+        model.addAttribute("valuationDate", marketDate);
+        model.addAttribute("marketCapital", InvestmentController.sumComplete(values.values().stream()
+                .map(item -> item.market().total()).toList()));
+        BigDecimal capital = InvestmentController.sumComplete(values.values().stream()
+                .map(item -> item.closing().total()).toList());
+        if (capital != null) {
             model.addAttribute("capital", capital);
             if (capitalGoal != null) {
-                BigDecimal percentage = new BigDecimal(capital).movePointRight(2)
+                BigDecimal percentage = capital.movePointRight(2)
                         .divide(BigDecimal.valueOf(capitalGoal), 2, RoundingMode.HALF_UP);
                 model.addAttribute("percentage", displayPercentage(percentage));
-                model.addAttribute("remaining", BigInteger.valueOf(capitalGoal).subtract(capital).max(BigInteger.ZERO));
+                model.addAttribute("remaining", BigDecimal.valueOf(capitalGoal).subtract(capital).max(BigDecimal.ZERO));
             }
         }
         return "fire";
@@ -78,15 +91,15 @@ class FireController {
         var months = history.stream().collect(Collectors.groupingBy(
                 AccountIncome::month, LinkedHashMap::new, Collectors.toList()));
         var gaps = new ArrayList<IncomeGap>();
-        BigInteger credited = BigInteger.ZERO;
-        BigInteger completeTotal = BigInteger.ZERO;
+        BigDecimal credited = BigDecimal.ZERO;
+        BigDecimal completeTotal = BigDecimal.ZERO;
         boolean hasPayoutData = false;
         int completeMonths = 0;
         for (var month : months.entrySet()) {
             var missing = month.getValue().stream()
                     .filter(account -> !account.complete()).map(AccountIncome::name).toList();
-            BigInteger total = month.getValue().stream().map(AccountIncome::credited)
-                    .filter(amount -> amount != null).reduce(BigInteger.ZERO, BigInteger::add);
+            BigDecimal total = month.getValue().stream().map(AccountIncome::credited)
+                    .filter(amount -> amount != null).reduce(BigDecimal.ZERO, BigDecimal::add);
             credited = credited.add(total);
             hasPayoutData |= month.getValue().stream().anyMatch(account -> account.credited() != null);
             if (missing.isEmpty()) {
@@ -101,17 +114,18 @@ class FireController {
         model.addAttribute("incomeLast", last);
         model.addAttribute("incomeFirstTitle", BudgetPeriod.title(history.getFirst().month()));
         model.addAttribute("incomeLastTitle", BudgetPeriod.title(last));
-        if (hasPayoutData) model.addAttribute("incomeTotal", credited);
+        boolean missingRate = history.stream().anyMatch(AccountIncome::missingRate);
+        model.addAttribute("missingIncomeRate", missingRate);
+        if (hasPayoutData && !missingRate) model.addAttribute("incomeTotal", credited);
         model.addAttribute("incomeGaps", gaps);
         if (completeMonths == 0) return;
 
-        BigDecimal total = new BigDecimal(completeTotal);
         BigDecimal count = BigDecimal.valueOf(completeMonths);
         model.addAttribute("incomeDuration", "за " + completeMonths
                 + (completeMonths == 1 ? " месяц" : completeMonths <= 4 ? " месяца" : " месяцев"));
-        model.addAttribute("incomeAverage", total.divide(count, 0, RoundingMode.HALF_UP));
+        model.addAttribute("incomeAverage", completeTotal.divide(count, 0, RoundingMode.HALF_UP));
         if (goal != null) {
-            BigDecimal percentage = total.movePointRight(2)
+            BigDecimal percentage = completeTotal.movePointRight(2)
                     .divide(count.multiply(BigDecimal.valueOf(goal)), 2, RoundingMode.HALF_UP);
             model.addAttribute("incomePercentage", displayPercentage(percentage));
         }

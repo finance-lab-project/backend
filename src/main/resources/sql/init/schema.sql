@@ -228,22 +228,6 @@ CREATE TABLE IF NOT EXISTS investment_transaction (
 CREATE INDEX IF NOT EXISTS investment_transaction_account_date
     ON investment_transaction (account_id, operation_date DESC, id DESC);
 
-CREATE TABLE IF NOT EXISTS investment_opening (
-    account_id INTEGER PRIMARY KEY REFERENCES investment_account(id),
-    position_date TEXT NOT NULL,
-    value INTEGER NOT NULL CHECK (value >= 0)
-) STRICT;
-
-CREATE VIEW IF NOT EXISTS investment_valuation AS
-SELECT account_id, period, closing_value, NULL AS opening_date FROM investment_month
-UNION ALL
-SELECT o.account_id, substr(o.position_date, 1, 7), o.value, o.position_date
-  FROM investment_opening o
- WHERE NOT EXISTS (
-    SELECT 1 FROM investment_month m
-     WHERE m.account_id = o.account_id AND m.period = substr(o.position_date, 1, 7)
- );
-
 CREATE TABLE IF NOT EXISTS fx_publication (
     effective_date TEXT PRIMARY KEY,
     usd TEXT NOT NULL,
@@ -254,6 +238,40 @@ CREATE TABLE IF NOT EXISTS fx_refresh (
     requested_date TEXT PRIMARY KEY,
     effective_date TEXT NOT NULL REFERENCES fx_publication(effective_date),
     refreshed_at TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS investment_transaction_fx (
+    transaction_id INTEGER PRIMARY KEY REFERENCES investment_transaction(id) ON DELETE CASCADE,
+    rate TEXT NOT NULL,
+    effective_date TEXT NOT NULL,
+    source TEXT NOT NULL
+);
+
+CREATE TABLE IF NOT EXISTS investment_stock_refresh (
+    account_id INTEGER PRIMARY KEY REFERENCES investment_account(id) ON DELETE CASCADE,
+    succeeded_at TEXT,
+    positions TEXT NOT NULL DEFAULT '[]',
+    failed INTEGER NOT NULL CHECK (failed IN (0, 1))
+);
+
+CREATE TABLE IF NOT EXISTS investment_closing_date (
+    account_id INTEGER NOT NULL,
+    period TEXT NOT NULL,
+    valuation_date TEXT NOT NULL,
+    PRIMARY KEY (account_id, period),
+    FOREIGN KEY (account_id, period) REFERENCES investment_month(account_id, period) ON DELETE CASCADE
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS investment_closing_fx (
+    account_id INTEGER NOT NULL REFERENCES investment_account(id),
+    period TEXT NOT NULL,
+    valuation_date TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    rate TEXT,
+    effective_date TEXT,
+    source TEXT,
+    PRIMARY KEY (account_id, period, currency)
 );
 
 CREATE TABLE IF NOT EXISTS registered_account (
@@ -285,3 +303,19 @@ CREATE TABLE IF NOT EXISTS cash_unpriced_movement (
     amount TEXT NOT NULL
 ) STRICT;
 CREATE INDEX IF NOT EXISTS cash_unpriced_lookup ON cash_unpriced_movement (owner, period, effective_date);
+
+CREATE TABLE IF NOT EXISTS investment_opening (
+    account_id INTEGER PRIMARY KEY REFERENCES investment_account(id),
+    position_date TEXT NOT NULL,
+    value INTEGER NOT NULL CHECK (value >= 0)
+) STRICT;
+
+CREATE VIEW IF NOT EXISTS investment_valuation AS
+SELECT account_id, period, closing_value, NULL AS opening_date FROM investment_month
+UNION ALL
+SELECT o.account_id, substr(o.position_date, 1, 7), o.value, o.position_date
+  FROM investment_opening o
+ WHERE NOT EXISTS (
+    SELECT 1 FROM investment_month m
+     WHERE m.account_id = o.account_id AND m.period = substr(o.position_date, 1, 7)
+ );

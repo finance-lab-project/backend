@@ -1,8 +1,14 @@
 package org.financelab.budget;
 
+import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
+import java.time.Clock;
+import java.time.Instant;
+import java.time.LocalDate;
 import java.time.YearMonth;
+import java.time.ZoneOffset;
+import java.util.List;
 import java.util.Map;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -19,12 +25,269 @@ import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.web.context.support.GenericWebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
 
 class CurrencyReportingTest {
     @TempDir Path directory;
+
+    @Test
+    void savedClosingAndDatedLedgerValueAppearIndependentlyInInvestmentsAndFire() throws Exception {
+        try (var app = start()) {
+            var mvc = MockMvcBuilders.webAppContextSetup(app).build();
+            var investments = app.getBean(InvestmentStore.class);
+            investments.addAccount("owner-a", "FX account");
+            long account = investments.read("owner-a", YearMonth.of(2026, 11)).getLast().id();
+            String investmentPath = "/investments/2026-11";
+            String accountPath = investmentPath + "/accounts/" + account;
+            String ledgerPath = accountPath + "/ledger";
+
+            mvc.perform(post(accountPath).principal(() -> "owner-a")
+                    .param("closingValue-USD", "100.00").param("creditedIncome", "0")).andExpect(status().isFound());
+            mvc.perform(post(ledgerPath).principal(() -> "owner-a").param("date", "2026-11-27")
+                    .param("type", "TRANSFER_IN").param("currency", "USD").param("amount", "100"))
+                    .andExpect(status().isFound());
+            mvc.perform(post(ledgerPath).principal(() -> "owner-a").param("date", "2026-11-27")
+                    .param("type", "BUY").param("currency", "USD").param("instrument", "FXDEMO")
+                    .param("units", "2").param("unitPrice", "50")).andExpect(status().isFound());
+
+            mvc.perform(post("/fire/accounts").principal(() -> "owner-a").param("accountIds", Long.toString(account)))
+                    .andExpect(status().isFound());
+            for (String path : new String[]{investmentPath, "/fire"}) {
+                var document = Jsoup.parse(mvc.perform(get(path).principal(() -> "owner-a")).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+                var valuation = path.equals("/fire") ? document.expectFirst(".account-valuations")
+                        : document.expectFirst("#account-" + account + " .account-valuations");
+                assertThat(valuation.expectFirst("[data-closing-rub]").text()).isEqualTo("9 000 ₽");
+                assertThat(valuation.expectFirst("[data-market-rub]").text()).isEqualTo("10 800 ₽");
+                assertThat(valuation.select("dt").eachText()).allMatch(text -> text.endsWith("2026-11-30"));
+            }
+
+            mvc.perform(post(ledgerPath).principal(() -> "owner-a").param("date", "2026-11-27")
+                    .param("type", "BUY").param("currency", "USD").param("instrument", "NOQUOTE")
+                    .param("units", "1").param("unitPrice", "1")).andExpect(status().isFound());
+            var incomplete = Jsoup.parse(mvc.perform(get("/fire").principal(() -> "owner-a"))
+                    .andExpect(status().isOk()).andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+            assertThat(incomplete.expectFirst("[data-closing-rub]").text()).isEqualTo("9 000 ₽");
+            assertThat(incomplete.expectFirst("[data-market-rub]").text()).contains("NOQUOTE");
+        }
+    }
+
+    @Test
+    void afterRolloverMarketValuesShareMonthEndWhileClosingSnapshotsKeepTheirOwnDatesAndFx() throws Exception {
+        try (var app = start()) {
+            var mvc = MockMvcBuilders.webAppContextSetup(app).build();
+            var store = app.getBean(InvestmentStore.class);
+            var ledger = app.getBean(InvestmentLedger.class);
+            var month = YearMonth.of(2026, 11);
+            var firstDate = month.atDay(15);
+            var secondDate = month.atDay(27);
+            store.addAccount("owner-a", "Earlier closing");
+            store.addAccount("owner-a", "Later closing");
+            var accounts = store.read("owner-a", month);
+            long a = accounts.stream().filter(item -> item.name().equals("Earlier closing")).findFirst().orElseThrow().id();
+            long b = accounts.stream().filter(item -> item.name().equals("Later closing")).findFirst().orElseThrow().id();
+            var figures = new InvestmentStore.Figures(0, 0);
+            store.saveMonth("owner-a", a, month, figures, firstDate, List.of(new ExchangeRates.Part("USD",
+                    new BigDecimal("100"), new ExchangeRates.Rate(new BigDecimal("80"), firstDate, "Saved USD"))));
+            store.saveMonth("owner-a", b, month, figures, secondDate, List.of(new ExchangeRates.Part("EUR",
+                    new BigDecimal("50"), new ExchangeRates.Rate(new BigDecimal("95"), secondDate, "Saved EUR"))));
+            ledger.add("owner-a", a, new InvestmentLedger.Entry(0, "2026-11-15", InvestmentLedger.Type.TRANSFER_IN,
+                    "", "", "", "100", "USD", ""), null);
+            ledger.add("owner-a", a, new InvestmentLedger.Entry(0, "2026-11-29", InvestmentLedger.Type.BUY,
+                    "FXDEMO", "2", "50", "", "USD", ""), null);
+            ledger.add("owner-a", b, new InvestmentLedger.Entry(0, "2026-11-28", InvestmentLedger.Type.TRANSFER_IN,
+                    "", "", "", "50", "EUR", ""), null);
+            ledger.add("owner-a", b, new InvestmentLedger.Entry(0, "2026-12-01", InvestmentLedger.Type.TRANSFER_IN,
+                    "", "", "", "1000", "EUR", ""), null);
+            mvc.perform(post("/fire/accounts").principal(() -> "owner-a")
+                    .param("accountIds", Long.toString(a), Long.toString(b))).andExpect(status().isFound());
+
+            for (String path : List.of("/investments/2026-11", "/fire")) {
+                var page = Jsoup.parse(mvc.perform(get(path).principal(() -> "owner-a")).andExpect(status().isOk())
+                        .andReturn().getResponse().getContentAsString(StandardCharsets.UTF_8));
+                boolean fire = path.equals("/fire");
+                var total = page.expectFirst(fire ? "#fire-market-capital" : "#market-portfolio-value");
+                assertThat(total.previousElementSibling().text()).endsWith("2026-11-30");
+                assertThat(total.text()).isEqualTo("15 800 ₽");
+                assertThat(page.expectFirst(fire ? "#fire-capital" : "#portfolio-value").text()).isEqualTo("12 750 ₽");
+                var earlier = fire ? page.expectFirst("#fire-accounts-form input[value=" + a + "]").parent().parent()
+                        : page.expectFirst("#account-" + a);
+                var later = fire ? page.expectFirst("#fire-accounts-form input[value=" + b + "]").parent().parent()
+                        : page.expectFirst("#account-" + b);
+                assertThat(earlier.select(".account-valuations dt").eachText()).containsExactly(
+                        "Остаток на конец месяца · 2026-11-15", "Рыночная стоимость по операциям · 2026-11-30");
+                assertThat(later.select(".account-valuations dt").eachText()).containsExactly(
+                        "Остаток на конец месяца · 2026-11-27", "Рыночная стоимость по операциям · 2026-11-30");
+                assertThat(earlier.expectFirst("[data-closing-rub]").text()).isEqualTo("8 000 ₽");
+                assertThat(later.expectFirst("[data-closing-rub]").text()).isEqualTo("4 750 ₽");
+                assertThat(earlier.expectFirst("[data-market-rub]").text()).isEqualTo("10 800 ₽");
+                assertThat(later.expectFirst("[data-market-rub]").text()).isEqualTo("5 000 ₽");
+            }
+        }
+    }
+
+    @Test
+    void datedOpeningCountsOnceUntilTheMonthlySnapshotSupersedesIt() throws Exception {
+        try (var app = start()) {
+            var mvc = MockMvcBuilders.webAppContextSetup(app).build();
+            var store = app.getBean(InvestmentStore.class);
+            var month = YearMonth.of(2026, 11);
+            store.addAccount("owner-a", "Imported account");
+            long account = store.read("owner-a", month).getLast().id();
+            String path = "/investments/2026-11/accounts/" + account;
+            app.getBean(FireStore.class).saveAccounts("owner-a", List.of(account));
+            mvc.perform(post(path + "/ledger/opening").principal(() -> "owner-a")
+                    .param("openingDate", "2026-11-15").param("openingValue", "52000")).andExpect(status().isFound());
+            mvc.perform(post(path + "/ledger").principal(() -> "owner-a")
+                    .param("date", "2026-11-27").param("type", "COUPON").param("currency", "RUB").param("amount", "300"))
+                    .andExpect(status().isFound());
+            for (String route : List.of("/investments/2026-11", "/fire")) {
+                var values = page(mvc, route).expectFirst(route.equals("/fire") ? ".account-valuations"
+                        : "#account-" + account + " .account-valuations");
+                assertThat(values.select("dt").eachText()).containsExactly(
+                        "Начальная позиция · 2026-11-15", "Рыночная стоимость по операциям · 2026-11-30");
+                assertThat(values.expectFirst("[data-closing-rub]").text()).isEqualTo("52 000 ₽");
+                assertThat(values.expectFirst("[data-market-rub]").text()).contains("Неизвестен состав начальной позиции");
+            }
+            mvc.perform(post(path).principal(() -> "owner-a").param("closingValue-USD", "100").param("creditedIncome", "325"))
+                    .andExpect(status().isFound());
+            for (String route : List.of("/investments/2026-11", "/fire")) {
+                var values = page(mvc, route).expectFirst(route.equals("/fire") ? ".account-valuations"
+                        : "#account-" + account + " .account-valuations");
+                assertThat(values.select("dt").first().text()).isEqualTo("Остаток на конец месяца · 2026-11-30");
+                assertThat(values.expectFirst("[data-closing-rub]").text()).isEqualTo("9 000 ₽");
+                assertThat(values.expectFirst("[data-market-rub]").text()).contains("Неизвестен состав начальной позиции");
+            }
+        }
+    }
+
+    @Test
+    void rubleOnlyClosingKeepsItsSavedDayAfterReopenWhileTheLedgerUsesMonthEnd() throws Exception {
+        var november = YearMonth.of(2026, 11);
+        var midmonth = new BudgetPeriod(november.toString()) {
+            @Override LocalDate todayInMoscow() { return november.atDay(15); }
+        };
+        long account;
+        String report = "/investments/2026-11";
+        try (var app = start(null, midmonth)) {
+            var mvc = MockMvcBuilders.webAppContextSetup(app).build();
+            var store = app.getBean(InvestmentStore.class);
+            store.addAccount("owner-a", "RUB snapshot");
+            account = store.read("owner-a", november).getLast().id();
+            String path = report + "/accounts/" + account;
+            mvc.perform(post(path).principal(() -> "owner-a").param("closingValue", "8000").param("creditedIncome", "0"))
+                    .andExpect(status().isFound());
+            mvc.perform(post(path + "/ledger").principal(() -> "owner-a").param("date", "2026-11-27")
+                    .param("type", "TRANSFER_IN").param("currency", "RUB").param("amount", "200")).andExpect(status().isFound());
+            mvc.perform(post(path + "/ledger").principal(() -> "owner-a").param("date", "2026-11-28")
+                    .param("type", "BUY").param("currency", "RUB").param("instrument", "XX0000000017")
+                    .param("units", "2").param("unitPrice", "100")).andExpect(status().isFound());
+            app.getBean(FireStore.class).saveAccounts("owner-a", List.of(account));
+        }
+        try (var app = start()) {
+            var mvc = MockMvcBuilders.webAppContextSetup(app).build();
+            for (String path : List.of(report, "/fire")) {
+                var values = page(mvc, path).expectFirst(path.equals("/fire") ? ".account-valuations"
+                        : "#account-" + account + " .account-valuations");
+                assertThat(values.select("dt").eachText()).containsExactly("Остаток на конец месяца · 2026-11-15",
+                        "Рыночная стоимость по операциям · 2026-11-30");
+                assertThat(values.expectFirst("[data-closing-rub]").text()).isEqualTo("8 000 ₽");
+                assertThat(values.expectFirst("[data-market-rub]").text()).isEqualTo("240 ₽");
+            }
+        }
+    }
+
+    @Test
+    void creditedPayoutsUseBookedRatesAndStayIncompleteUntilAMissingRateOrMonthlySnapshotIsRecorded() throws Exception {
+        try (var app = start()) {
+            var mvc = MockMvcBuilders.webAppContextSetup(app).build();
+            var store = app.getBean(InvestmentStore.class);
+            store.addAccount("owner-a", "Mixed payout account");
+            long id = store.read("owner-a", YearMonth.of(2026, 10)).getLast().id();
+            String report = "/investments/2026-10";
+            String account = report + "/accounts/" + id;
+            String ledger = account + "/ledger";
+            app.getBean(FireStore.class).saveAccounts("owner-a", List.of(id));
+            mvc.perform(post(ledger).principal(() -> "owner-a").param("date", "2026-10-20")
+                    .param("type", "COUPON").param("amount", "10").param("currency", "USD").param("exchangeRate", "90"))
+                    .andExpect(status().isFound());
+            assertPayoutReports(mvc, report, "900 ₽");
+            mvc.perform(post(ledger).principal(() -> "owner-a").param("date", "2026-10-21")
+                    .param("type", "INTEREST").param("amount", "50.25").param("currency", "RUB")).andExpect(status().isFound());
+            assertPayoutReports(mvc, report, "950,25 ₽");
+            mvc.perform(post(ledger).principal(() -> "owner-a").param("date", "2026-10-22")
+                    .param("type", "DIVIDEND").param("amount", "2").param("currency", "EUR")).andExpect(status().isFound());
+            assertPayoutReports(mvc, report, "Неполный итог в ₽ · нет сохранённого курса");
+            var euro = app.getBean(InvestmentLedger.class).read("owner-a", id).getFirst();
+            mvc.perform(post(ledger + "/" + euro.id()).principal(() -> "owner-a").param("date", "2026-10-22")
+                    .param("type", "DIVIDEND").param("amount", "2").param("currency", "EUR").param("exchangeRate", "100"))
+                    .andExpect(status().isFound());
+            assertPayoutReports(mvc, report, "1 150,25 ₽");
+            assertThat(page(mvc, "/fire").select("#income-average")).isEmpty();
+            mvc.perform(post(account).principal(() -> "owner-a").param("closingValue", "5000").param("creditedIncome", "1200"))
+                    .andExpect(status().isFound());
+            assertPayoutReports(mvc, report, "1 200 ₽");
+            assertThat(page(mvc, "/fire").expectFirst("#income-average").text()).isEqualTo("1 200 ₽");
+        }
+    }
+
+    private static void assertPayoutReports(MockMvc mvc, String report, String expected) throws Exception {
+        assertThat(page(mvc, report).expectFirst("#portfolio-income").text()).isEqualTo(expected);
+        assertThat(page(mvc, "/fire").expectFirst("#income-total").text()).isEqualTo(expected);
+    }
+
+    @Test
+    void stockSourceKeepsItsPartialSnapshotWhenAPreviouslyDatedQuoteDisappears() throws Exception {
+        var first = Clock.fixed(Instant.parse("2026-11-28T20:59:00Z"), ZoneOffset.UTC);
+        var next = Clock.fixed(Instant.parse("2026-11-29T20:59:00Z"), ZoneOffset.UTC);
+        var tradeDate = LocalDate.parse("2026-11-27");
+        var provider = new MoexQuotes() {
+            @Override
+            MarketValuations.Quote latest(String instrument, LocalDate date) {
+                if (instrument.equals("NOQUOTE") || (instrument.equals("DROPS") && date.isAfter(tradeDate.plusDays(1)))) {
+                    return null;
+                }
+                return new MarketValuations.Quote(instrument, tradeDate, "TEST", "RUB", new BigDecimal("120"), null, null);
+            }
+        };
+        var trades = List.of("QUOTED", "DROPS", "NOQUOTE").stream().map(instrument ->
+                new InvestmentLedger.Entry(0, "2026-11-27", InvestmentLedger.Type.BUY,
+                        instrument, "2", "100", "", "RUB", "")).toList();
+        long account;
+        StockRefreshes.Saved success;
+        try (var app = start(provider)) {
+            var store = app.getBean(InvestmentStore.class);
+            store.addAccount("owner-a", "Stock snapshot");
+            account = store.read("owner-a", YearMonth.of(2026, 11)).getLast().id();
+            var stocks = app.getBean(StockRefreshes.class);
+            assertThat(stocks.saved(account).succeededAt()).isNull();
+            success = stocks.refresh(account, trades, first);
+            assertThat(success.succeededAt()).isEqualTo(first.instant().toString());
+            assertThat(success.positions()).contains("2026-11-27", "TEST", "240", "QUOTED", "DROPS", "NOQUOTE");
+        }
+        try (var app = start(provider)) {
+            var stocks = app.getBean(StockRefreshes.class);
+            assertThat(stocks.saved(account)).isEqualTo(success);
+            assertThatThrownBy(() -> stocks.refresh(account, trades, next))
+                    .isInstanceOf(org.springframework.web.server.ResponseStatusException.class);
+            String path = "/investments/2026-11/accounts/" + account + "/ledger";
+            var mvc = MockMvcBuilders.webAppContextSetup(app).build();
+            var panel = page(mvc, path).expectFirst("#market-valuations");
+            assertThat(panel.attr("data-succeeded-at")).isEqualTo(success.succeededAt());
+            assertThat(panel.attr("data-quotes")).isEqualTo(success.positions());
+            assertThat(panel.attr("data-failed")).isEqualTo("true");
+            mvc.perform(get(path).principal(() -> "owner-b")).andExpect(status().isNotFound());
+            mvc.perform(post(path + "/valuations").principal(() -> "owner-b")).andExpect(status().isNotFound());
+
+            var recovered = stocks.refresh(account, List.of(trades.getFirst(), trades.getLast()), next);
+            assertThat(recovered.succeededAt()).isEqualTo(next.instant().toString());
+            assertThat(recovered.positions()).contains("QUOTED", "NOQUOTE").doesNotContain("DROPS");
+            assertThat(stocks.saved(account)).isEqualTo(recovered);
+        }
+    }
 
     @Test
     void budgetsConsolidateByMonthAndYearAndRetainOriginalsWhenRatesAreMissing() throws Exception {
@@ -226,11 +489,28 @@ class CurrencyReportingTest {
     }
 
     private GenericWebApplicationContext start() {
-        return (GenericWebApplicationContext) new SpringApplicationBuilder(FinanceLabApplication.class).profiles("fixture")
-                .contextFactory(webType -> new GenericWebApplicationContext(new MockServletContext()))
-                .run("--spring.datasource.url=jdbc:sqlite:" + directory.resolve("reporting.sqlite"),
-                        "--budget.owner-a-password=fixture-owner-a", "--budget.owner-b-password=fixture-owner-b",
-                        "--budget.current-month=2027-03", "--budget.instrument-catalogue.synthetic=true",
-                        "--spring.main.banner-mode=off", "--logging.level.root=WARN");
+        return start(null);
+    }
+
+    private GenericWebApplicationContext start(MoexQuotes provider) {
+        return start(provider, null);
+    }
+
+    private GenericWebApplicationContext start(MoexQuotes provider, BudgetPeriod period) {
+        var builder = new SpringApplicationBuilder(FinanceLabApplication.class).profiles("fixture")
+                .contextFactory(webType -> new GenericWebApplicationContext(new MockServletContext()));
+        if (period != null) {
+            builder.initializers(context -> ((GenericWebApplicationContext) context).registerBean(
+                    "testPeriod", BudgetPeriod.class, () -> period, definition -> definition.setPrimary(true)));
+        }
+        if (provider != null) {
+            builder.initializers(context -> ((GenericWebApplicationContext) context).registerBean(
+                    "testMoex", MoexQuotes.class, () -> provider, definition -> definition.setPrimary(true)));
+        }
+        return (GenericWebApplicationContext) builder.run(
+                "--spring.datasource.url=jdbc:sqlite:" + directory.resolve("reporting.sqlite"),
+                "--budget.owner-a-password=fixture-owner-a", "--budget.owner-b-password=fixture-owner-b",
+                "--budget.current-month=2027-03", "--budget.instrument-catalogue.synthetic=" + (provider == null),
+                "--spring.main.banner-mode=off", "--logging.level.root=WARN");
     }
 }

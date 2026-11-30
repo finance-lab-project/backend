@@ -15,11 +15,21 @@ class CurrencyBalances {
     private final JdbcClient jdbc;
     private final ExchangeRates rates;
     private final BudgetPeriod period;
+    private final InvestmentLedger ledger;
+    private final MarketValuations markets;
+
     record Valuation(LocalDate date, List<ExchangeRates.Part> parts, BigDecimal total, String missing) {}
-    CurrencyBalances(JdbcClient jdbc, ExchangeRates rates, BudgetPeriod period) {
+    record AccountValues(Valuation closing, Valuation market, boolean openingBalance) {}
+    record ClosingSnapshot(LocalDate date, List<ExchangeRates.Part> parts) {}
+    private record DatedPart(LocalDate date, ExchangeRates.Part part) {}
+
+    CurrencyBalances(JdbcClient jdbc, ExchangeRates rates, BudgetPeriod period,
+                     InvestmentLedger ledger, MarketValuations markets) {
         this.jdbc = jdbc;
         this.rates = rates;
         this.period = period;
+        this.ledger = ledger;
+        this.markets = markets;
     }
 
     LocalDate valuationDate(YearMonth month) {
@@ -55,6 +65,31 @@ class CurrencyBalances {
                     return index;
                 }).list();
         return spending;
+    }
+
+    ClosingSnapshot closing(long account, YearMonth month) {
+        var parts = jdbc.sql("SELECT * FROM investment_closing_fx WHERE account_id = ? AND period = ? ORDER BY currency")
+                .params(account, month.toString()).query((rs, index) -> new DatedPart(
+                        LocalDate.parse(rs.getString("valuation_date")), part(rs))).list();
+        var date = jdbc.sql("SELECT valuation_date FROM investment_closing_date WHERE account_id = ? AND period = ?")
+                .params(account, month.toString()).query(String.class).optional().map(LocalDate::parse)
+                .orElseGet(() -> parts.isEmpty() ? valuationDate(month) : parts.getFirst().date());
+        return new ClosingSnapshot(date, parts.stream().map(DatedPart::part).toList());
+    }
+
+    LocalDate closingDate(YearMonth month, ClosingSnapshot saved) {
+        return month.isBefore(period.currentInMoscow()) ? saved.date() : valuationDate(month);
+    }
+
+    Valuation closingValue(YearMonth month, Long rubles, ClosingSnapshot saved) {
+        LocalDate date = closingDate(month, saved);
+        var parts = month.equals(period.currentInMoscow()) ? currentParts(saved.parts(), date) : saved.parts();
+        return total(date, rubles, parts, rubles == null ? "Нет записанного остатка" : null);
+    }
+
+    List<ExchangeRates.Part> currentParts(List<ExchangeRates.Part> parts, LocalDate date) {
+        return parts.stream().map(part -> new ExchangeRates.Part(
+                part.currency(), part.amount(), rates.applicable(part.currency(), date))).toList();
     }
 
     private static ExchangeRates.Part part(java.sql.ResultSet rs) throws java.sql.SQLException {
@@ -138,12 +173,33 @@ class CurrencyBalances {
         });
     }
 
+    void saveClosing(long account, YearMonth month, LocalDate date, List<ExchangeRates.Part> parts) {
+        jdbc.sql("""
+                INSERT INTO investment_closing_date (account_id, period, valuation_date) VALUES (?, ?, ?)
+                ON CONFLICT (account_id, period) DO UPDATE SET valuation_date = excluded.valuation_date
+                """).params(account, month.toString(), date.toString()).update();
+        jdbc.sql("DELETE FROM investment_closing_fx WHERE account_id = ? AND period = ?")
+                .params(account, month.toString()).update();
+        for (var part : parts) {
+            bindPart(jdbc.sql("INSERT INTO investment_closing_fx VALUES (:account, :period, :valuationDate, :currency, :amount, :rate, :date, :source)"),
+                    part).param("account", account).param("period", month.toString()).param("valuationDate", date.toString()).update();
+        }
+    }
+
     private static JdbcClient.StatementSpec bindPart(JdbcClient.StatementSpec sql, ExchangeRates.Part part) {
         var rate = part.rate();
         return sql.param("currency", part.currency()).param("amount", part.amount().toPlainString())
                 .param("rate", rate == null ? null : rate.rublesPerUnit().toPlainString())
                 .param("date", rate == null ? null : rate.effectiveDate().toString())
                 .param("source", rate == null ? null : rate.source());
+    }
+
+    private static Valuation total(LocalDate date, Long rubles, List<ExchangeRates.Part> foreign, String missing) {
+        var parts = new ArrayList<ExchangeRates.Part>();
+        if (rubles != null) parts.add(new ExchangeRates.Part("RUB", BigDecimal.valueOf(rubles),
+                new ExchangeRates.Rate(BigDecimal.ONE, date, "RUB")));
+        parts.addAll(foreign);
+        return summarize(date, parts, missing);
     }
 
     private static Valuation summarize(LocalDate date, List<ExchangeRates.Part> parts, String missing) {
@@ -164,6 +220,42 @@ class CurrencyBalances {
             if (part.rate() != null) result.put(key + "-" + part.currency(), part.rate().rublesPerUnit());
         }));
         return result;
+    }
+
+    AccountValues account(String owner, long account, YearMonth month, Long rubles,
+                          ClosingSnapshot saved, String openingDate, LocalDate date) {
+        var closing = openingDate == null ? closingValue(month, rubles, saved)
+                : total(LocalDate.parse(openingDate), rubles, List.of(), null);
+        var opening = ledger.opening(owner, account).filter(value -> !value.date().isAfter(date));
+        if (opening.isPresent() && opening.get().value() != 0) {
+            var market = new Valuation(date, List.of(), null, "Неизвестен состав начальной позиции");
+            return new AccountValues(closing, market, openingDate != null);
+        }
+        var entries = ledger.read(owner, account);
+        var original = new LinkedHashMap<String, BigDecimal>();
+        var dated = entries.stream().filter(entry -> {
+            var tradeDate = LocalDate.parse(entry.date());
+            return !tradeDate.isAfter(date) && (opening.isEmpty() || tradeDate.isAfter(opening.get().date()));
+        }).toList();
+        for (var entry : dated) {
+            original.merge(entry.currency(), new BigDecimal(entry.cashChange()), BigDecimal::add);
+        }
+        String missing = dated.isEmpty() && opening.isEmpty() ? "Нет операций по счёту" : null;
+        try {
+            for (var position : markets.asOf(dated, date)) {
+                if (position.value() == null) {
+                    missing = "Нет котировки или НКД для " + position.instrument();
+                } else {
+                    original.merge(position.currency(), new BigDecimal(position.value()), BigDecimal::add);
+                }
+            }
+        } catch (org.springframework.web.server.ResponseStatusException unavailable) {
+            missing = "Источник котировок недоступен";
+        }
+        var market = original.entrySet().stream().filter(entry -> entry.getValue().signum() != 0)
+                .map(entry -> new ExchangeRates.Part(entry.getKey(), entry.getValue(), rates.applicable(entry.getKey(), date)))
+                .toList();
+        return new AccountValues(closing, summarize(date, market, missing), openingDate != null);
     }
 
     static Map<String, String> inputs(Map<String, List<ExchangeRates.Part>> fields) {

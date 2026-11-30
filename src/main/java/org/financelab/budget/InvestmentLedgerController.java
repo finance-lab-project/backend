@@ -3,9 +3,11 @@ package org.financelab.budget;
 import jakarta.servlet.http.HttpServletResponse;
 import java.math.BigDecimal;
 import java.security.Principal;
+import java.time.Clock;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.format.DateTimeParseException;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -13,6 +15,7 @@ import org.financelab.budget.InvestmentLedger.Entry;
 import org.financelab.budget.InvestmentLedger.Type;
 import org.springframework.format.annotation.DateTimeFormat;
 import org.springframework.http.HttpStatus;
+import org.springframework.http.MediaType;
 import org.springframework.stereotype.Controller;
 import org.springframework.ui.Model;
 import org.springframework.web.bind.annotation.GetMapping;
@@ -29,11 +32,18 @@ class InvestmentLedgerController {
     private final InvestmentLedger ledger;
     private final InstrumentCatalogue catalogue;
     private final MarketValuations valuations;
+    private final ExchangeRates rates;
+    private final CurrencyBalances currencies;
+    private final StockRefreshes stockRefreshes;
 
-    InvestmentLedgerController(InvestmentLedger ledger, InstrumentCatalogue catalogue, MarketValuations valuations) {
+    InvestmentLedgerController(InvestmentLedger ledger, InstrumentCatalogue catalogue, MarketValuations valuations,
+                               ExchangeRates rates, CurrencyBalances currencies, StockRefreshes stockRefreshes) {
         this.ledger = ledger;
         this.catalogue = catalogue;
         this.valuations = valuations;
+        this.rates = rates;
+        this.currencies = currencies;
+        this.stockRefreshes = stockRefreshes;
     }
 
     @GetMapping("/instruments")
@@ -55,6 +65,17 @@ class InvestmentLedgerController {
         return valuations.current(ledger.read(owner, accountId));
     }
 
+    @PostMapping(value = "/valuations", produces = MediaType.APPLICATION_JSON_VALUE)
+    @ResponseBody
+    String refreshQuotes(Principal principal, @PathVariable long accountId, HttpServletResponse response) {
+        String owner = PilotIdentity.ownerId(principal);
+        ledger.accountName(owner, accountId).orElseThrow(InvestmentLedgerController::notFound);
+        response.setHeader("Cache-Control", "no-store");
+        var saved = stockRefreshes.refresh(accountId, ledger.read(owner, accountId), Clock.systemUTC());
+        if (saved.succeededAt() != null) response.setHeader("X-Quote-Refreshed-At", saved.succeededAt());
+        return saved.positions();
+    }
+
     @GetMapping
     String show(Principal principal, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
                 @PathVariable long accountId, Model model) {
@@ -69,8 +90,23 @@ class InvestmentLedgerController {
         String path = path(month, accountId);
         ledger.accountName(owner, accountId).orElseThrow(InvestmentLedgerController::notFound);
         Entry entry;
+        ExchangeRates.Rate rate;
         try {
             entry = parse(entryId == null ? 0 : entryId, fields);
+            LocalDate date = LocalDate.parse(entry.date());
+            String manual = field(fields, "exchangeRate");
+            var previous = entryId == null ? null : ledger.read(owner, accountId).stream()
+                    .filter(item -> item.id() == entryId).findFirst()
+                    .orElseThrow(InvestmentLedgerController::notFound);
+            if (!manual.isEmpty() && !entry.currency().equals("RUB")) {
+                BigDecimal value = ExchangeRates.decimal(manual, 12);
+                if (value.signum() == 0) throw new IllegalArgumentException("Введите курс больше нуля.");
+                rate = new ExchangeRates.Rate(value, date, "Ручной курс");
+            } else {
+                rate = previous != null && previous.date().equals(entry.date()) && previous.currency().equals(entry.currency())
+                        ? ledger.savedRate(previous) : null;
+                if (rate == null) rate = rates.applicable(entry.currency(), date);
+            }
         } catch (IllegalArgumentException invalid) {
             model.addAttribute("error", invalid.getMessage());
             model.addAttribute("draft", fields);
@@ -78,7 +114,7 @@ class InvestmentLedgerController {
             response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
             return view(owner, month, accountId, model);
         }
-        boolean saved = entryId == null ? ledger.add(owner, accountId, entry) : ledger.update(owner, accountId, entry);
+        boolean saved = entryId == null ? ledger.add(owner, accountId, entry, rate) : ledger.update(owner, accountId, entry, rate);
         if (!saved) throw notFound();
         return "redirect:" + path;
     }
@@ -116,9 +152,26 @@ class InvestmentLedgerController {
         }
         model.addAttribute("accountName", name);
         model.addAttribute("period", month);
+        model.addAttribute("valuationDate", currencies.valuationDate(month));
         model.addAttribute("ledgerPath", path);
+        model.addAttribute("stockRefresh", stockRefreshes.saved(accountId));
         model.addAttribute("types", Type.values());
         model.addAttribute("entries", entries);
+        var historical = new LinkedHashMap<Long, InvestmentLedger.Historical>();
+        var totals = new LinkedHashMap<String, BigDecimal>();
+        BigDecimal total = BigDecimal.ZERO;
+        boolean complete = true;
+        for (var entry : entries) {
+            var rate = ledger.savedRate(entry);
+            BigDecimal converted = rate == null ? null : ExchangeRates.money(rate.convert(entry.gross()));
+            historical.put(entry.id(), new InvestmentLedger.Historical(rate, converted));
+            totals.merge(entry.currency(), entry.gross(), BigDecimal::add);
+            if (converted == null) complete = false;
+            else total = total.add(converted);
+        }
+        model.addAttribute("historical", historical);
+        model.addAttribute("historicalOriginal", totals);
+        if (complete) model.addAttribute("historicalTotal", total);
         model.addAttribute("opening", ledger.opening(owner, accountId).orElse(null));
         model.addAttribute("newFields", draftId == null && model.containsAttribute("draft")
                 ? model.getAttribute("draft") : Map.of("currency", "RUB"));
@@ -153,8 +206,8 @@ class InvestmentLedgerController {
         return new Entry(id, date, type, instrument,
                 decimal(fields, "units", "Количество", type.trade(), type.trade()),
                 decimal(fields, "unitPrice", "Цена за единицу", type.trade(), type.trade()),
-                decimal(fields, "amount", "Сумма", !type.trade(), !type.trade()), currency,
-                decimal(fields, "fee", "Комиссия", false, true));
+                monetary(fields, "amount", "Сумма", !type.trade(), !type.trade(), currency), currency,
+                monetary(fields, "fee", "Комиссия", false, true, currency));
     }
 
     private static LocalDate parseDate(String date, String error) {
@@ -171,6 +224,16 @@ class InvestmentLedgerController {
 
     private static String field(Map<String, String> fields, String key) {
         return fields.getOrDefault(key, "").strip();
+    }
+
+    private static String monetary(Map<String, String> fields, String key, String label,
+                                   boolean required, boolean applicable, String currency) {
+        String value = decimal(fields, key, label, required, applicable);
+        if (!value.isEmpty() && ("RUB".equals(currency) || ExchangeRates.FOREIGN.contains(currency))
+                && new BigDecimal(value).stripTrailingZeros().scale() > 2) {
+            throw new IllegalArgumentException("В поле «" + label + "» укажите не более двух знаков после запятой.");
+        }
+        return value;
     }
 
     private static String decimal(Map<String, String> fields, String key, String label,

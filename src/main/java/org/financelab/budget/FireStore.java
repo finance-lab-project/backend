@@ -1,8 +1,9 @@
 package org.financelab.budget;
 
-import java.math.BigInteger;
+import java.math.BigDecimal;
 import java.time.YearMonth;
 import java.util.List;
+import org.financelab.budget.InvestmentLedger.Payout;
 import org.jspecify.annotations.Nullable;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.stereotype.Repository;
@@ -12,7 +13,10 @@ import org.springframework.transaction.annotation.Transactional;
 class FireStore {
     record Account(long id, String name, boolean selected, @Nullable YearMonth month, @Nullable Long balance,
                    @Nullable String openingDate) {}
-    record AccountIncome(YearMonth month, String name, @Nullable BigInteger credited, boolean complete) {}
+    record AccountIncome(YearMonth month, String name, @Nullable Payout payout, boolean complete) {
+        BigDecimal credited() { return payout == null ? null : payout.rubles(); }
+        boolean missingRate() { return payout != null && credited() == null; }
+    }
 
     private final JdbcClient jdbc;
     private final InvestmentLedger ledger;
@@ -76,7 +80,7 @@ class FireStore {
                     var month = YearMonth.parse(rs.getString("period"));
                     String name = rs.getString("name");
                     if (rs.getObject("credited_income") != null) {
-                        return new AccountIncome(month, name, BigInteger.valueOf(rs.getLong("credited_income")), true);
+                        return new AccountIncome(month, name, new Payout(BigDecimal.valueOf(rs.getLong("credited_income"))), true);
                     }
                     var credited = ledgerIncome.get(new InvestmentLedger.IncomeKey(rs.getLong("id"), month));
                     // Individual payouts establish credited income. A monthly snapshot confirms completeness.
@@ -90,7 +94,7 @@ class FireStore {
                 WHERE a.owner = ?
                 HAVING COUNT(*) > 0
                 """).param(owner).query(String.class).optional().map(YearMonth::parse).orElse(last.plusMonths(1));
-        var start = rows.stream().filter(row -> row.credited() != null && row.month().isBefore(oldest))
+        var start = rows.stream().filter(row -> row.payout() != null && row.month().isBefore(oldest))
                 .findFirst().map(AccountIncome::month).orElse(oldest);
         return rows.stream().dropWhile(row -> row.month().isBefore(start)).toList();
     }
