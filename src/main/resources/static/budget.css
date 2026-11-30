@@ -168,3 +168,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
     #fire { padding: .6rem 1rem 2rem; }
     .fire-progress .monthly-figures div { grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); }
 }
+
+.guest-page { max-width: 64rem; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
+.guest-page > p, .guest-page table { margin-top: .8rem; }
+.guest-links { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.2rem; }

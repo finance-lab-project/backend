@@ -1,0 +1,67 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Демо · Finance Lab</title>
+    <link rel="stylesheet" th:href="@{/budget.css}">
+</head>
+<body>
+<header class="app-bar">
+    <a class="brand" th:href="@{/}">Finance Lab</a>
+    <a class="button secondary" th:href="@{/login}">Вход для владельца</a>
+</header>
+<main class="guest-page">
+    <h1>Демо Finance Lab</h1>
+    <p class="notice">Вымышленные данные · только просмотр</p>
+    <nav class="guest-links" aria-label="Разделы демо">
+        <a class="button secondary" href="#budget">Бюджет</a>
+        <a class="button secondary" href="#investments-demo">Инвестиции</a>
+        <a class="button secondary" href="#fire">FIRE</a>
+    </nav>
+    <section id="budget" aria-labelledby="guest-budget-heading">
+        <h2 id="guest-budget-heading">Бюджет · Март 2027</h2>
+        <dl class="summary">
+            <div><dt>Доход</dt><dd th:text="${@rubles.display(income)}"></dd></div>
+            <div><dt>Расходы</dt><dd th:text="${@rubles.display(spending)}"></dd></div>
+            <div><dt>Взносы в инвестиции</dt><dd th:text="${@rubles.display(contributions)}"></dd></div>
+        </dl>
+        <table aria-labelledby="guest-budget-heading">
+            <thead><tr><th scope="col">Категория</th><th scope="col">План</th><th scope="col">Факт</th></tr></thead>
+            <tbody>
+            <tr th:each="category : ${categories}">
+                <th scope="row" th:text="${category.name()}"></th>
+                <td data-label="План" th:text="${@rubles.display(category.planned())}"></td>
+                <td data-label="Факт" th:text="${@rubles.display(category.spent())}"></td>
+            </tr>
+            </tbody>
+        </table>
+    </section>
+    <section id="investments-demo" aria-labelledby="guest-investments-heading">
+        <h2 id="guest-investments-heading">Инвестиции · Март 2027</h2>
+        <dl class="summary">
+            <div><dt>Стоимость портфеля</dt><dd th:text="${@rubles.display(capital)}"></dd></div>
+            <div><dt>Зачисленный доход</dt><dd th:text="${@rubles.display(investmentIncome)}"></dd></div>
+        </dl>
+        <table aria-labelledby="guest-investments-heading">
+            <thead><tr><th scope="col">Счёт</th><th scope="col">Остаток</th><th scope="col">Доход</th></tr></thead>
+            <tbody>
+            <tr th:each="account : ${accounts}">
+                <th scope="row" th:text="${account.name()}"></th>
+                <td data-label="Остаток" th:text="${@rubles.display(account.balance())}"></td>
+                <td data-label="Доход" th:text="${@rubles.display(account.income())}"></td>
+            </tr>
+            </tbody>
+        </table>
+    </section>
+    <section id="fire" aria-labelledby="guest-fire-heading">
+        <h2 id="guest-fire-heading">FIRE · Цель по капиталу</h2>
+        <dl class="summary">
+            <div><dt>Капитал</dt><dd th:text="${@rubles.display(capital)}"></dd></div>
+            <div><dt>Цель</dt><dd th:text="${@rubles.display(capitalGoal)}"></dd></div>
+            <div><dt>Достигнуто</dt><dd th:text="|${progress}%|"></dd></div>
+        </dl>
+    </section>
+</main>
+</body>
+</html>

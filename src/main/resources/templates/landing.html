@@ -1,0 +1,21 @@
+<!doctype html>
+<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>Finance Lab</title>
+    <link rel="stylesheet" th:href="@{/budget.css}">
+</head>
+<body>
+<header class="app-bar"><span class="brand">Finance Lab</span></header>
+<main class="guest-page">
+    <h1>Личные финансы в Finance Lab</h1>
+    <p>Планируйте бюджет, следите за инвестициями и оценивайте путь к финансовой независимости (FIRE).</p>
+    <p>Откройте демо с вымышленными данными. Регистрация не требуется.</p>
+    <nav class="guest-links" aria-label="Начало работы">
+        <a class="button primary" th:href="@{/demo}">Открыть демо</a>
+        <a class="button secondary" th:href="@{/login}">Вход для владельца</a>
+    </nav>
+</main>
+</body>
+</html>

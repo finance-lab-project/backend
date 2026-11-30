@@ -7,7 +7,7 @@ mvn -Dtest=MarchBudgetTest#measuresSyntheticScreenTraffic \
   -Dbudget.measurement.release=RELEASE_OR_REVISION test
 ```
 
-The test starts a loopback server with seeded demo data and a disposable SQLite database. After sign-in and one warm-up pass, one client visits Month, History, Investments, Year, Settings and FIRE in sequence. It repeats the six requests 20 times. A separate anonymous client sends a `HEAD /` probe after each pass, expecting the sign-in redirect. The measured window excludes startup, sign-in and warm-up. This workload measures sequential reads and does not establish capacity under concurrent traffic.
+The test starts a loopback server with seeded demo data and a disposable SQLite database. After sign-in and one warm-up pass, one client visits Month, History, Investments, Year, Settings and FIRE in sequence. It repeats the six requests 20 times. A separate anonymous client sends a `HEAD /` probe after each pass, expecting HTTP 200 from the public landing page. The measured window excludes startup, sign-in and warm-up. This workload measures sequential reads and does not establish capacity under concurrent traffic.
 
 Keep the report header with the route rows. The header records the release, UTC window, attempted and completed synthetic journeys, and request totals. The expected sample is 120 screen requests and 20 probes, for 140 HTTP attempts. Each row reports count, errors, and nearest-rank p50/p95 in milliseconds, from sending the request through consuming the response body. Unexpected statuses, timeouts and transport failures count as errors and contribute to the latency sample. The test fails on errors without enforcing latency thresholds.
 
@@ -35,4 +35,4 @@ The [hosted verification job](https://github.com/finance-lab-project/finance-lab
 | `GET /fire` | 20 | 0 | 3.971 | 5.136 |
 | `HEAD /` | 20 | 0 | 2.061 | 2.626 |
 
-The JVM used 3,360 ms of process CPU during the window. Heap usage was 63,252,464 bytes at the start and reached 92,612,592 bytes at the highest sample. This baseline predates verification of the probe's redirect destination. Subsequent runs also require the probe to redirect to the local sign-in page.
+The JVM used 3,360 ms of process CPU during the window. Heap usage was 63,252,464 bytes at the start and reached 92,612,592 bytes at the highest sample. This baseline predates verification of the probe's redirect destination. After the public landing page was introduced, the probe began expecting HTTP 200. A separate check verifies the sign-in redirect for a private budget route.
