@@ -1,26 +1,32 @@
 <!doctype html>
-<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Настройки плана · Finance Lab</title>
+    <title th:text="#{ui.plan-settings-finance-lab}">Настройки плана · Finance Lab</title>
     <link rel="stylesheet" th:href="@{/budget.css}">
     <script defer th:src="@{/money.js}"></script>
-    <script defer th:src="@{/settings.js}"></script>
+    <script th:attr="data-shortfall=#{plan.shortfall},
+            data-save-unconfirmed=#{client.save-unconfirmed},
+            data-connection-lost=#{client.connection-lost},
+            data-new-category=#{settings.new-category},
+            data-settings-session-ended=#{client.settings-session-ended},
+            data-request-unconfirmed=#{client.request-unconfirmed}" defer th:src="@{/settings.js}"></script>
 </head>
 <body>
 <header class="app-bar">
     <span class="brand">Finance Lab</span>
-    <form th:action="@{/logout}" method="post"><button class="text-button">Выйти</button></form>
+    <form th:replace="~{language :: picker(@{/settings})}"></form>
+    <form th:action="@{/logout}" method="post"><button class="text-button" th:text="#{ui.sign-out}">Выйти</button></form>
 </header>
 <div class="layout">
     <aside>
         <nav th:replace="~{product-navigation :: sections('budget', @{/months/{p}(p=${period})})}"></nav>
-        <nav class="budget-nav" aria-label="Страницы бюджета">
-            <a class="nav-link" th:href="@{/months/{p}(p=${period})}">Месяц</a>
-            <a class="nav-link" th:href="@{/years/{y}(y=${reportYear})}">Итоги</a>
-            <span class="selected" aria-current="page">Настройки</span>
-            <a class="nav-link" th:href="@{/history}">Ввод истории</a>
+        <nav class="budget-nav" aria-label="Страницы бюджета" th:aria-label="#{nav.budget-pages}">
+            <a class="nav-link" th:href="@{/months/{p}(p=${period})}" th:text="#{ui.month}">Месяц</a>
+            <a class="nav-link" th:href="@{/years/{y}(y=${reportYear})}" th:text="#{ui.summary}">Итоги</a>
+            <span class="selected" aria-current="page" th:text="#{ui.settings}">Настройки</span>
+            <a class="nav-link" th:href="@{/history}" th:text="#{ui.enter-history}">Ввод истории</a>
         </nav>
     </aside>
     <main id="settings">
@@ -28,64 +34,65 @@
               th:attr="data-preview=@{/settings/preview},data-month=@{/months/{p}(p=${period})},data-period=${period},
                        data-revision=${revision},data-initial=${previewJson},data-csrf-header=${_csrf.headerName}">
             <div class="period-bar">
-                <h1>Настройки плана</h1>
+                <h1 th:text="#{ui.plan-settings}">Настройки плана</h1>
                 <div class="actions">
-                    <button class="primary" type="submit" disabled>Сохранить</button>
-                    <a class="button secondary" th:href="@{/months/{p}(p=${period})}">Отменить</a>
+                    <button class="primary" type="submit" disabled th:text="#{ui.save}">Сохранить</button>
+                    <a class="button secondary" th:href="@{/months/{p}(p=${period})}" th:text="#{ui.cancel}">Отменить</a>
                 </div>
             </div>
-            <p class="hint" th:text="|${title} и следующие месяцы|"></p>
-            <noscript><p class="notice">Для связанных полей плана включите JavaScript в браузере.</p></noscript>
+            <p class="hint" th:text="#{settings.effective-month(${title})}"></p>
+            <noscript><p class="notice" th:text="#{ui.enable-javascript-to-use-linked}">Для связанных полей плана включите JavaScript в браузере.</p></noscript>
             <p id="plan-error" class="notice error" role="alert" hidden></p>
             <section aria-labelledby="income-heading">
-                <h2 id="income-heading">Доход для плана</h2>
-                <label class="setting-field">Подготовленный доход за месяц, ₽
+                <h2 id="income-heading" th:text="#{ui.planning-income}">Доход для плана</h2>
+                <label class="setting-field"><span th:remove="tag" th:text="#{ui.expected-monthly-income}">Подготовленный доход за месяц, ₽</span>
                     <input data-money id="income" type="text" inputmode="decimal" required autocomplete="off">
                 </label>
             </section>
             <section aria-labelledby="investment-heading">
-                <h2 id="investment-heading">Инвестиции</h2>
+                <h2 id="investment-heading" th:text="#{ui.investments}">Инвестиции</h2>
                 <div class="field-grid">
-                    <label>Цель, % от дохода<input id="target-percent" type="text" inputmode="decimal" autocomplete="off"></label>
-                    <label>Цель, ₽<input data-money id="target-amount" type="text" inputmode="decimal" autocomplete="off"></label>
+                    <label><span th:remove="tag" th:text="#{ui.target-of-income}">Цель, % от дохода</span><input id="target-percent" type="text" inputmode="decimal" autocomplete="off"></label>
+                    <label><span th:remove="tag" th:text="#{ui.target-228}">Цель, ₽</span><input data-money id="target-amount" type="text" inputmode="decimal" autocomplete="off"></label>
                 </div>
             </section>
             <section aria-labelledby="categories-heading">
-                <h2 id="categories-heading">Категории расходов</h2>
-                <p class="hint">Для необходимых расходов укажите подготовленный месячный план или сумму за прошлый год.
+                <h2 id="categories-heading" th:text="#{ui.spending-categories}">Категории расходов</h2>
+                <p class="hint" th:text="#{settings.category-help}">Для необходимых расходов укажите подготовленный месячный план или сумму за прошлый год.
                     Свободные расходы распределяются по долям остатка после инвестиций.</p>
                 <div id="plan-rows"></div>
-                <button id="add-category" class="button secondary" type="button">Добавить категорию</button>
+                <button id="add-category" class="button secondary" type="button" th:text="#{ui.add-category}">Добавить категорию</button>
             </section>
             <section aria-labelledby="preview-heading">
-                <h2 id="preview-heading">Предварительный расчёт</h2>
+                <h2 id="preview-heading" th:text="#{ui.preview}">Предварительный расчёт</h2>
                 <dl class="summary">
-                    <div><dt>Необходимые расходы</dt><dd id="preview-needs"></dd></div>
-                    <div><dt>Плановые инвестиции</dt><dd id="preview-investments"></dd></div>
-                    <div><dt>Свободный бюджет</dt><dd id="preview-pool"></dd></div>
+                    <div><dt th:text="#{ui.essential-expenses}">Необходимые расходы</dt><dd id="preview-needs"></dd></div>
+                    <div><dt th:text="#{ui.planned-investments}">Плановые инвестиции</dt><dd id="preview-investments"></dd></div>
+                    <div><dt th:text="#{ui.discretionary-budget}">Свободный бюджет</dt><dd id="preview-pool"></dd></div>
                 </dl>
                 <p class="notice error" id="preview-shortfall" hidden></p>
             </section>
         </form>
+        <dialog th:replace="~{period-dialog :: unsaved}"></dialog>
         <template id="category-template">
             <fieldset class="plan-row">
-                <legend>Категория</legend>
+                <legend th:text="#{ui.category}">Категория</legend>
                 <div class="field-grid">
-                    <label>Название<input data-field="name" type="text" required autocomplete="off"></label>
-                    <label>Группа<select data-field="group">
-                        <option value="essential">Необходимые расходы</option>
-                        <option value="discretionary">Свободные расходы</option>
+                    <label><span th:remove="tag" th:text="#{ui.name}">Название</span><input data-field="name" type="text" required autocomplete="off"></label>
+                    <label><span th:remove="tag" th:text="#{ui.group}">Группа</span><select data-field="group">
+                        <option value="essential" th:text="#{ui.essential-expenses}">Необходимые расходы</option>
+                        <option value="discretionary" th:text="#{ui.discretionary-expenses}">Свободные расходы</option>
                     </select></label>
-                    <label>План на месяц, ₽<input data-money data-field="amount" type="text" inputmode="decimal"></label>
-                    <label>От всего дохода, %<input data-field="incomePercent" type="text" inputmode="decimal"></label>
-                    <label data-group="essential">Расходы за прошлый год, ₽
-                        <input data-money data-field="annual" type="text" inputmode="decimal" placeholder="Необязательно">
+                    <label><span th:remove="tag" th:text="#{ui.monthly-plan-145}">План на месяц, ₽</span><input data-money data-field="amount" type="text" inputmode="decimal"></label>
+                    <label><span th:remove="tag" th:text="#{ui.share-of-total-income}">От всего дохода, %</span><input data-field="incomePercent" type="text" inputmode="decimal"></label>
+                    <label data-group="essential"><span th:remove="tag" th:text="#{ui.spending-last-year}">Расходы за прошлый год, ₽</span>
+                        <input data-money data-field="annual" type="text" inputmode="decimal" placeholder="Необязательно" th:placeholder="#{ui.optional}">
                     </label>
-                    <label data-group="discretionary">Доля свободного бюджета, %
+                    <label data-group="discretionary"><span th:remove="tag" th:text="#{ui.discretionary-budget-share}">Доля свободного бюджета, %</span>
                         <input data-field="poolPercent" type="text" inputmode="decimal">
                     </label>
                 </div>
-                <button class="text-button remove-row" type="button">Убрать из черновика</button>
+                <button class="text-button remove-row" type="button" th:text="#{ui.remove-from-draft}">Убрать из черновика</button>
             </fieldset>
         </template>
     </main>

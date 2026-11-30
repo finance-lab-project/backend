@@ -43,7 +43,7 @@ class InvestmentController {
     String select(@RequestParam(required = false) Integer year, @RequestParam(required = false) Integer month) {
         if (year == null && month == null) return "redirect:/investments/" + period.current();
         if (year == null || month == null || month < 1 || month > 12) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Укажите месяц и год.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, InterfaceLanguage.text("ui.enter-a-month-and-year"));
         }
         requireValidYear(year);
         return "redirect:/investments/" + YearMonth.of(year, month);
@@ -68,9 +68,9 @@ class InvestmentController {
         String accountName = name.strip();
         String error = null;
         if (accountName.isEmpty()) {
-            error = "Введите название счёта.";
+            error = InterfaceLanguage.text("ui.enter-an-account-name");
         } else if (!store.addAccount(owner, accountName, kind)) {
-            error = "Счёт с таким названием уже есть.";
+            error = InterfaceLanguage.text("ui.an-account-with-this-name");
         }
         if (error != null) {
             response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
@@ -121,7 +121,7 @@ class InvestmentController {
 
     private String view(Model model, String owner, YearMonth month, List<AccountMonth> accounts) {
         model.addAttribute("period", month);
-        model.addAttribute("months", BudgetPeriod.MONTHS);
+        model.addAttribute("months", BudgetPeriod.months());
         model.addAttribute("title", BudgetPeriod.title(month));
         model.addAttribute("accounts", accounts);
         model.addAttribute("accountKinds", AccountKind.values());
@@ -170,7 +170,7 @@ class InvestmentController {
 
     private static void requireValidYear(int year) {
         if (year < 1 || year > 9999) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Укажите год от 1 до 9999.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, InterfaceLanguage.text("ui.enter-a-year-from-1"));
         }
     }
 }

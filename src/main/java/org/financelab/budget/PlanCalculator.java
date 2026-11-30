@@ -30,10 +30,10 @@ final class PlanCalculator {
             case "fraction" -> Fraction.read(input.targetValue());
             case "incomePercent" -> Fraction.percent(input.targetValue());
             case "amount" -> partOfIncome(amount(input.targetValue()), income);
-            default -> throw new IllegalArgumentException("Укажите инвестиционную цель.");
+            default -> throw new IllegalArgumentException(InterfaceLanguage.text("ui.enter-an-investment-target"));
         };
         if (target.compareTo(Fraction.ONE) > 0) {
-            throw new IllegalArgumentException("Инвестиционная цель должна быть от 0 до 100 % дохода.");
+            throw new IllegalArgumentException(InterfaceLanguage.text("validation.investment-target-range"));
         }
 
         List<PlanDraft.Row> canonical = new ArrayList<>(input.rows());
@@ -42,15 +42,15 @@ final class PlanCalculator {
         for (int i = 0; i < canonical.size(); i++) {
             PlanDraft.Row row = canonical.get(i);
             if ("discretionary".equals(row.group())) continue;
-            if (!"essential".equals(row.group())) throw new IllegalArgumentException("Выберите группу категории.");
+            if (!"essential".equals(row.group())) throw new IllegalArgumentException(InterfaceLanguage.text("ui.select-a-category-group"));
             boolean annual = "annual".equals(row.unit());
             BigInteger annualTotal = annual ? Rubles.parseWhole(row.value()) : BigInteger.ZERO;
-            if (annualTotal.signum() < 0) throw new IllegalArgumentException("Плановая сумма не может быть отрицательной.");
+            if (annualTotal.signum() < 0) throw new IllegalArgumentException(InterfaceLanguage.text("validation.negative-plan-amount"));
             long monthly = switch (row.unit()) {
                 case "amount" -> amount(row.value());
                 case "annual" -> asRubles(new Fraction(annualTotal, BigInteger.valueOf(12)));
                 case "incomePercent" -> asRubles(fromIncomePercent(row.value(), income));
-                default -> throw new IllegalArgumentException("Укажите план необходимых расходов.");
+                default -> throw new IllegalArgumentException(InterfaceLanguage.text("ui.enter-a-plan-for-essential"));
             };
             String year = annual ? annualTotal.toString() : "";
             canonical.set(i, row.withValue(annual ? "annual" : "amount", annual ? year : Long.toString(monthly)));
@@ -82,9 +82,9 @@ final class PlanCalculator {
         } else if (!quotas.isEmpty() || pool > 0) {
             Fraction difference = sum.minusOne().absolute();
             String rubles = Rubles.number(difference.times(Fraction.of(pool, 1)).rounded());
-            String direction = sum.compareTo(Fraction.ONE) > 0 ? "Превышение" : "Не распределено";
-            error = "Доли свободного бюджета составляют " + sum.asPercent() + " % из 100 %. "
-                    + direction + " — " + difference.asPercent() + " % свободного бюджета (" + rubles + " ₽).";
+            String direction = sum.compareTo(Fraction.ONE) > 0 ? InterfaceLanguage.text("ui.overallocated") : InterfaceLanguage.text("ui.unallocated");
+            error = InterfaceLanguage.text("plan.discretionary-allocation-error",
+                    sum.asPercent(), direction, difference.asPercent(), rubles);
         }
         // The input is in immutable addition order, including new rows appended in this draft.
         quotas.sort(Comparator.comparing((Quota q) -> q.amount().remainder()).reversed()
@@ -108,11 +108,11 @@ final class PlanCalculator {
             case "fraction" -> Fraction.read(row.value());
             case "poolPercent" -> Fraction.percent(row.value());
             case "amount", "incomePercent" -> {
-                if (pool == 0) throw new IllegalArgumentException("При нулевом остатке задайте долю свободного бюджета.");
+                if (pool == 0) throw new IllegalArgumentException(InterfaceLanguage.text("ui.enter-a-discretionary-budget-share"));
                 yield "amount".equals(row.unit()) ? Fraction.of(amount(row.value()), pool)
                         : fromIncomePercent(row.value(), income).times(Fraction.of(1, pool));
             }
-            default -> throw new IllegalArgumentException("Укажите долю свободной категории.");
+            default -> throw new IllegalArgumentException(InterfaceLanguage.text("ui.enter-the-discretionary-category-share"));
         };
     }
 
@@ -123,12 +123,12 @@ final class PlanCalculator {
     }
 
     private static Fraction fromIncomePercent(String value, long income) {
-        if (income == 0) throw new IllegalArgumentException("Для доли от дохода укажите доход больше нуля.");
+        if (income == 0) throw new IllegalArgumentException(InterfaceLanguage.text("ui.enter-income-greater-than-zero"));
         return Fraction.percent(value).times(Fraction.of(income, 1));
     }
 
     private static Fraction partOfIncome(long amount, long income) {
-        if (income == 0) throw new IllegalArgumentException("При нулевом доходе задайте инвестиционную цель в процентах.");
+        if (income == 0) throw new IllegalArgumentException(InterfaceLanguage.text("ui.enter-the-investment-target-as"));
         return Fraction.of(amount, income);
     }
 
@@ -136,13 +136,13 @@ final class PlanCalculator {
         try {
             return amount.rounded().longValueExact();
         } catch (ArithmeticException tooLarge) {
-            throw new IllegalArgumentException("Сумма слишком велика. Уменьшите её и попробуйте снова.");
+            throw new IllegalArgumentException(InterfaceLanguage.text("validation.amount-too-large"));
         }
     }
 
     private static long amount(String text) {
         long amount = Rubles.parse(text);
-        if (amount < 0) throw new IllegalArgumentException("Плановая сумма не может быть отрицательной.");
+        if (amount < 0) throw new IllegalArgumentException(InterfaceLanguage.text("validation.negative-plan-amount"));
         return amount;
     }
 }

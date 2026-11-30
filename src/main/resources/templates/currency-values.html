@@ -16,24 +16,24 @@
 </dl>
 <span th:fragment="original(part)">
     <span th:text="|${part.amount().toPlainString()} ${part.currency()}|"></span>
-    <small th:if="${part.currency() != 'RUB'}" th:text="${part.rate() == null ? ' · Нет курса' : ' · ' + part.rate().details()}"></small>
+    <small th:if="${part.currency() != 'RUB'}" th:text="${part.rate() == null ? ' · ' + #messages.msg('fx.no-rate') : ' · ' + @fxDisplay.rate(part.rate())}"></small>
 </span>
 <th:block th:fragment="budgetTotal(value)"><span
-    th:text="${value.total() == null ? 'Неполный итог в ₽ · нет курса' : @rubles.display(value.total())}"></span><small
+    th:text="${value.total() == null ? #messages.msg('fx.incomplete-rate') : @rubles.display(value.total())}"></span><small
     class="hint" th:if="${value.parts().size() > 1}" th:each="part : ${value.parts()}">
         <span th:text="| · ${part.amount().toPlainString()} ${part.currency()}|"></span>
-        <span th:if="${part.currency() != 'RUB' and part.rate() != null}" th:text="| · ${part.rate().details()}|"></span>
+        <span th:if="${part.currency() != 'RUB' and part.rate() != null}" th:text="| · ${@fxDisplay.rate(part.rate())}|"></span>
     </small></th:block>
 <th:block th:fragment="budgetFields(key, label)">
     <small class="hint" th:each="part : ${foreign.get(key)}" th:insert="~{currency-values :: original(${part})}"></small>
     <details th:open="${foreign.containsKey(key) or errors.containsKey(key + '-RUB') or errors.containsKey(key + '-USD') or errors.containsKey(key + '-EUR')}">
-        <summary>Дополнительные суммы в RUB, USD и EUR</summary>
+        <summary th:text="#{fx.additional}">Дополнительные суммы в RUB, USD и EUR</summary>
         <th:block th:replace="~{currency-values :: inputs(${key}, ${label}, ${draft}, ${original}, ${errors})}"></th:block>
     </details>
 </th:block>
 <th:block th:fragment="inputs(key, label, draft, original, errors)">
     <label class="actual-field" th:each="currency : ${ {'RUB', 'USD', 'EUR'} }" th:with="name=${key + '-' + currency}">
-        <span th:text="|${label} · дополнительно, ${currency}|"></span>
+        <span th:text="#{fx.additional-field(${label},${currency})}"></span>
         <input type="text" inputmode="decimal" autocomplete="off" th:name="${name}"
                th:data-rate="${historyRates != null ? historyRates.get(currency) : null}"
                th:data-saved-rate="${historyRates != null ? historyRates.get(name) : null}"

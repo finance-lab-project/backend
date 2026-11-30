@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="|Итоги за ${report.year()} год · Finance Lab|">Итоги · Finance Lab</title>
     <link rel="stylesheet" th:href="@{/budget.css}">
-    <script defer th:src="@{/period-picker.js}"></script>
+    <script th:replace="~{period-picker :: script}"></script>
 </head>
 <body>
 <header class="app-bar">

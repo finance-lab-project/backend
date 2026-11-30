@@ -50,6 +50,7 @@ function pickerHarness({latestPeriod, guard, yearOnly} = {}) {
             }
         },
         document: {
+            currentScript: {dataset: {invalidYear: "Enter a year from 0001 to 9999.", incompleteMonth: "Select a completed month."}},
             addEventListener(type, handler, capture) {
                 if (!listeners.has(type)) listeners.set(type, {});
                 listeners.get(type)[capture ? "capture" : "bubble"] = handler;
@@ -60,6 +61,7 @@ function pickerHarness({latestPeriod, guard, yearOnly} = {}) {
 
     return {
         destinations, year, month,
+        get validationMessage() { return validationMessage; },
         typeYear(value) { year.value = value; dispatch("input", year); },
         chooseMonth(value) { month.value = value; dispatch("change", month); }
     };
@@ -67,6 +69,8 @@ function pickerHarness({latestPeriod, guard, yearOnly} = {}) {
 
 test("year input waits for four digits and navigates without a separate submit", () => {
     const picker = pickerHarness({yearOnly: true});
+    picker.typeYear("0000");
+    assert.equal(picker.validationMessage, "Enter a year from 0001 to 9999.");
     for (const partial of ["2", "20", "202"]) picker.typeYear(partial);
     assert.deepEqual(picker.destinations, []);
     picker.typeYear("2028");
@@ -88,6 +92,7 @@ test("a future history period is blocked before the editor guard", () => {
     const picker = pickerHarness({latestPeriod: "2027-02", guard: () => guardCalls++});
     picker.chooseMonth("3");
     assert.equal(guardCalls, 0);
+    assert.equal(picker.validationMessage, "Select a completed month.");
     assert.deepEqual(picker.destinations, []);
     picker.typeYear("2026");
     assert.equal(guardCalls, 1);

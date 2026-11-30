@@ -389,7 +389,37 @@ class MarchBudgetTest {
     }
 
     @Test
-    void guestLanguageChoicePreservesLoginDestination() throws Exception {
+    void signOutRestoresTheGuestLanguageInTheSameBrowser() throws Exception {
+        try (var app = start()) {
+            var browser = new Browser(app);
+            var guest = browser.get("/login").html();
+            assertThat(browser.postForm(guest.expectFirst(".language-picker"),
+                    Map.of("language", "ru", "screen", "/login")).status()).isEqualTo(303);
+
+            browser.login("owner-a", "fixture-owner-a");
+            var month = browser.get(EDIT).html();
+            assertThat(browser.postForm(month.expectFirst(".language-picker"),
+                    Map.of("language", "en", "screen", EDIT)).status()).isEqualTo(303);
+            month = browser.get(EDIT).html();
+            assertThat(month.expectFirst("html").attr("lang")).isEqualTo("en");
+            var invalid = browser.post("/months/linked-value", Map.of("unit", "amount", "value", "1",
+                    "planningIncome", "invalid", "_csrf", csrf(month)));
+            assertThat(invalid.status()).isEqualTo(400);
+            assertThat(invalid.html().body().text()).isEqualTo("Enter a valid planning income.");
+
+            assertThat(browser.postForm(month.expectFirst("form[action=/logout]"), Map.of()).status()).isEqualTo(302);
+            assertThat(browser.get("/login").html().expectFirst("html").attr("lang")).isEqualTo("ru");
+            browser.login("owner-b", "fixture-owner-b");
+            var other = browser.get(EDIT).html();
+            assertThat(other.expectFirst("html").attr("lang")).isEqualTo("ru");
+            assertThat(browser.postForm(other.expectFirst("form[action=/logout]"), Map.of()).status()).isEqualTo(302);
+            browser.login("owner-a", "fixture-owner-a");
+            assertThat(browser.get(EDIT).html().expectFirst("html").attr("lang")).isEqualTo("en");
+        }
+    }
+
+    @Test
+    void switchesGuestAndAccountLanguageWithoutChangingTheScreenOrStoredRubles() throws Exception {
         try (var app = startCashTest("2027-03")) {
             var mvc = MockMvcBuilders.webAppContextSetup((GenericWebApplicationContext) app)
                     .addFilters(app.getBean("springSecurityFilterChain", Filter.class)).build();
@@ -407,6 +437,49 @@ class MarchBudgetTest {
             assertThat(englishLogin.expectFirst("main a[href=/privacy]").text()).isEqualTo("Privacy policy (Russian)");
             assertThat(englishLogin.expectFirst("footer a[href=/privacy]").text()).isEqualTo("Privacy policy (Russian)");
 
+            var owner = languageTestLogin(mvc, "owner-a");
+            Document editor = page(mvc.perform(get(EDIT).session(owner)).andExpect(status().isOk()).andReturn());
+            var fields = new LinkedMultiValueMap<String, String>();
+            monthFields(editor).forEach(fields::set);
+            fields.set("income", "12345");
+            mvc.perform(post(MARCH).session(owner).params(fields)).andExpect(status().isFound());
+            var month = page(mvc.perform(get(MARCH).session(owner)).andExpect(status().isOk()).andReturn());
+            var reconciliation = month.expectFirst("#cash-reconciliation-form");
+            mvc.perform(post(reconciliation.attr("action")).session(owner)
+                    .param("_csrf", reconciliation.expectFirst("input[name=_csrf]").val())
+                    .param("referenceDate", "2027-03-15").param("cardBalance", "50000"))
+                    .andExpect(status().isFound());
+            var edit = mvc.perform(get(EDIT).session(owner)).andExpect(status().isOk()).andReturn();
+            String amount = page(edit).expectFirst("#actual-income").wholeText();
+
+            assertThat(switchLanguage(mvc, edit, "en").getHeader("Location")).isEqualTo(EDIT);
+            Document englishEdit = page(mvc.perform(get(EDIT).session(owner)).andExpect(status().isOk()).andReturn());
+            assertThat(englishEdit.expectFirst("html").attr("lang")).isEqualTo("en");
+            assertThat(englishEdit.expectFirst("h1").text()).isEqualTo("March 2027");
+            assertThat(englishEdit.expectFirst("#actual-income").wholeText()).isEqualTo(amount);
+            assertThat(amount).isEqualTo("12 345 ₽");
+            assertThat(englishEdit.expectFirst("#month-form input[name=income]").val())
+                    .isEqualTo(page(edit).expectFirst("#month-form input[name=income]").val());
+            assertThat(englishEdit.text()).contains("Monthly income, ₽", "No plan yet.");
+            Document englishMonth = page(mvc.perform(get(MARCH).session(owner)).andExpect(status().isOk()).andReturn());
+            assertThat(englishMonth.expectFirst("#cash-reference-date").text()).isEqualTo("March 15, 2027");
+            assertThat(englishMonth.expectFirst("input[name=referenceDate]").attr("max")).isEqualTo("2027-03-31");
+            monthFields(englishEdit).forEach(fields::set);
+            fields.set("income", "12.5");
+            var invalid = mvc.perform(post(MARCH).session(owner).params(fields)).andExpect(status().is(422)).andReturn();
+            assertThat(page(invalid).text()).contains("Enter a whole-ruble amount without kopecks.");
+
+            var returningOwner = languageTestLogin(mvc, "owner-a");
+            var settings = mvc.perform(get("/settings").session(returningOwner)).andExpect(status().isOk()).andReturn();
+            assertThat(page(settings).expectFirst("select[name=language] option[selected]").val()).isEqualTo("en");
+            var other = mvc.perform(get(EDIT).session(languageTestLogin(mvc, "owner-b")))
+                    .andExpect(status().isOk()).andReturn();
+            assertThat(page(other).expectFirst("html").attr("lang")).isEqualTo("ru");
+
+            assertThat(switchLanguage(mvc, settings, "ru").getHeader("Location")).isEqualTo("/settings");
+            Document restored = page(mvc.perform(get(EDIT).session(returningOwner)).andExpect(status().isOk()).andReturn());
+            assertThat(restored.expectFirst("h1").text()).isEqualTo("Март 2027");
+            assertThat(restored.expectFirst("#actual-income").wholeText()).isEqualTo(amount);
         }
     }
 
@@ -436,6 +509,14 @@ class MarchBudgetTest {
 
     private static Document page(MvcResult result) throws Exception {
         return Jsoup.parse(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    private static MockHttpSession languageTestLogin(MockMvc mvc, String owner) throws Exception {
+        var login = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn();
+        var authenticated = mvc.perform(post("/login").session((MockHttpSession) login.getRequest().getSession(false))
+                .param("username", owner).param("password", "fixture-" + owner).param("_csrf", csrf(page(login))))
+                .andExpect(status().isFound()).andReturn();
+        return (MockHttpSession) authenticated.getRequest().getSession(false);
     }
 
     private static MockHttpServletResponse switchLanguage(
@@ -2798,6 +2879,19 @@ class MarchBudgetTest {
             assertThat(shortfall.select("#summary-heading + dl #actual-contributions").eachText())
                     .containsExactly("10 000 ₽");
             assertThat(shortfall.select("#plan-shortfall")).isEmpty();
+            var english = new Cookie("budget-language", "en");
+            Document englishMonth = page(mvc.perform(get(MARCH).principal(() -> "owner-a").cookie(english))
+                    .andExpect(status().isOk()).andReturn());
+            assertThat(englishMonth.expectFirst("#investment-shortfall").text())
+                    .isEqualTo("After essential expenses, the investment target is short by 15 000 ₽.");
+            var negative = new PlanDraft("65000", "amount", "40000", List.of(
+                    new PlanDraft.Row("", "Essential", "essential", "annual", "-1200")));
+            mvc.perform(post("/settings/preview").principal(() -> "owner-a").cookie(english)
+                            .contentType("application/json").content(JSON.writeValueAsString(negative)))
+                    .andExpect(status().is(422))
+                    .andExpect(org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath("$.error")
+                            .value("The planned amount cannot be negative."));
+
         }
     }
 

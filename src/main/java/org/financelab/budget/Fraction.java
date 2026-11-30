@@ -11,7 +11,7 @@ record Fraction(BigInteger numerator, BigInteger denominator) implements Compara
     static final Fraction ONE = of(1, 1);
 
     Fraction {
-        if (denominator.signum() <= 0) throw new IllegalArgumentException("Неверный знаменатель доли.");
+        if (denominator.signum() <= 0) throw new IllegalArgumentException(InterfaceLanguage.text("ui.invalid-share-denominator"));
         BigInteger gcd = numerator.gcd(denominator);
         numerator = numerator.divide(gcd);
         denominator = denominator.divide(gcd);
@@ -23,7 +23,7 @@ record Fraction(BigInteger numerator, BigInteger denominator) implements Compara
 
     static Fraction read(String value) {
         if (value == null || !value.matches("[0-9]+/[1-9][0-9]*")) {
-            throw new IllegalArgumentException("Укажите долю категории.");
+            throw new IllegalArgumentException(InterfaceLanguage.text("ui.enter-the-category-share"));
         }
         String[] parts = value.split("/");
         return new Fraction(new BigInteger(parts[0]), new BigInteger(parts[1]));
@@ -32,7 +32,7 @@ record Fraction(BigInteger numerator, BigInteger denominator) implements Compara
     static Fraction percent(String text) {
         String value = text == null ? "" : text.strip().replace(',', '.');
         if (!value.matches("[0-9]+(?:\\.[0-9]+)?")) {
-            throw new IllegalArgumentException("Введите неотрицательный процент, например 12,5.");
+            throw new IllegalArgumentException(InterfaceLanguage.text("ui.enter-a-non-negative-percentage"));
         }
         BigDecimal decimal = new BigDecimal(value);
         return new Fraction(decimal.unscaledValue(), BigInteger.TEN.pow(decimal.scale() + 2));

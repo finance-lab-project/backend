@@ -121,8 +121,10 @@ class FireController {
         if (completeMonths == 0) return;
 
         BigDecimal count = BigDecimal.valueOf(completeMonths);
-        model.addAttribute("incomeDuration", "за " + completeMonths
-                + (completeMonths == 1 ? " месяц" : completeMonths <= 4 ? " месяца" : " месяцев"));
+        model.addAttribute("incomeDuration", InterfaceLanguage.text(
+                completeMonths == 1 ? "fire.income-duration-one"
+                        : completeMonths <= 4 ? "fire.income-duration-few" : "fire.income-duration-many",
+                Integer.toString(completeMonths)));
         model.addAttribute("incomeAverage", completeTotal.divide(count, 0, RoundingMode.HALF_UP));
         if (goal != null) {
             BigDecimal percentage = completeTotal.movePointRight(2)
@@ -140,7 +142,7 @@ class FireController {
                     Model model, HttpServletResponse response, RedirectAttributes redirect) {
         try {
             long goal = Rubles.parse(amount);
-            if (goal <= 0) throw new IllegalArgumentException("Введите сумму больше нуля.");
+            if (goal <= 0) throw new IllegalArgumentException(InterfaceLanguage.text("ui.enter-an-amount-greater-than"));
             store.saveGoal(PilotIdentity.ownerId(owner), kind, goal);
         } catch (IllegalArgumentException invalid) {
             model.addAttribute(kind + "Draft", amount);

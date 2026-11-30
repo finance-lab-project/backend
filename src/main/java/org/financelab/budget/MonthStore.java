@@ -155,7 +155,7 @@ class MonthStore {
                                Map<String, List<ExchangeRates.Part>> submitted) {
         LocalDate referenceDate = reconciliationDate(owner);
         if (correction != null && (referenceDate == null || !correction.isBefore(referenceDate))) {
-            throw new ResponseStatusException(HttpStatus.CONFLICT, "Дата сверки изменилась.");
+            throw new ResponseStatusException(HttpStatus.CONFLICT, InterfaceLanguage.text("ui.the-reconciliation-date-has-changed"));
         }
         var change = new CashMovement(baseChange);
         change.addOriginals(month, previous, true);

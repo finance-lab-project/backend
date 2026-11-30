@@ -56,7 +56,7 @@ class SettingsController {
     @ResponseBody
     ResponseEntity<?> save(Principal principal, @RequestBody Save form,
                            HttpServletRequest request, HttpServletResponse response) {
-        if (form.draft() == null) throw new IllegalArgumentException("Проверьте поля настроек плана.");
+        if (form.draft() == null) throw new IllegalArgumentException(InterfaceLanguage.text("ui.check-the-plan-settings-fields"));
         String owner = PilotIdentity.ownerId(principal);
         YearMonth month = period.current();
         PlanStore.Settings saved = plans.read(owner, month);
@@ -64,12 +64,12 @@ class SettingsController {
 
         var rows = form.draft().rows();
         var existing = saved.draft().rows();
-        if (rows.size() < existing.size()) throw new IllegalArgumentException("В плане должны остаться сохранённые категории.");
+        if (rows.size() < existing.size()) throw new IllegalArgumentException(InterfaceLanguage.text("ui.keep-the-saved-categories-in"));
         for (int i = 0; i < rows.size(); i++) {
             var row = rows.get(i);
             String expected = i < existing.size() ? existing.get(i).code() : "";
-            if (!expected.equals(row.code())) throw new IllegalArgumentException("Неверная категория или порядок добавления.");
-            if (row.name().isBlank()) throw new IllegalArgumentException("Введите название каждой категории.");
+            if (!expected.equals(row.code())) throw new IllegalArgumentException(InterfaceLanguage.text("ui.invalid-category-or-addition-order"));
+            if (row.name().isBlank()) throw new IllegalArgumentException(InterfaceLanguage.text("ui.enter-a-name-for-each"));
         }
         var plan = PlanCalculator.evaluate(form.draft());
         if (plan.error() != null) throw new IllegalArgumentException(plan.error());
@@ -81,13 +81,13 @@ class SettingsController {
 
     private ResponseEntity<?> conflict() {
         return ResponseEntity.status(HttpStatus.CONFLICT).body(Map.of("error",
-                "Настройки уже изменились. Черновик остался на экране. Откройте сохранённый план в другой вкладке для сверки."));
+                InterfaceLanguage.text("settings.conflict")));
     }
 
     @ExceptionHandler(HttpMessageNotReadableException.class)
     @ResponseBody
     ResponseEntity<?> malformed() {
-        return ResponseEntity.badRequest().body(Map.of("error", "Проверьте поля настроек плана."));
+        return ResponseEntity.badRequest().body(Map.of("error", InterfaceLanguage.text("ui.check-the-plan-settings-fields")));
     }
 
     @ExceptionHandler(IllegalArgumentException.class)

@@ -117,9 +117,9 @@ class ExchangeRates {
 
     static BigDecimal decimal(String input, int scale) {
         String value = input.strip().replace(',', '.');
-        if (!value.matches("[0-9]{1,18}(\\.[0-9]+)?")) throw new IllegalArgumentException("Проверьте сумму или курс.");
+        if (!value.matches("[0-9]{1,18}(\\.[0-9]+)?")) throw new IllegalArgumentException(InterfaceLanguage.text("fx.invalid-amount"));
         BigDecimal parsed = new BigDecimal(value);
-        if (parsed.scale() > scale) throw new IllegalArgumentException("Слишком много знаков после запятой.");
+        if (parsed.scale() > scale) throw new IllegalArgumentException(InterfaceLanguage.text("fx.scale"));
         return parsed;
     }
 

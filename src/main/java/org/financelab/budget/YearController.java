@@ -39,7 +39,7 @@ class YearController {
         YearReport report = store.readYear(ownerId, validYear(year), current);
         addCurrencyReports(ownerId, report, model);
         model.addAttribute("report", report);
-        model.addAttribute("months", BudgetPeriod.MONTHS);
+        model.addAttribute("months", BudgetPeriod.months());
         model.addAttribute("monthLink", year == current.getYear() ? current : YearMonth.of(year, 1));
         model.addAttribute("bufferDate", BudgetPeriod.startDate(report.cutoff()));
         model.addAttribute("averageMonths", report.averageMonths().stream()
@@ -123,7 +123,7 @@ class YearController {
 
     private static int validYear(int year) {
         if (year < 1 || year > 9999) {
-            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Укажите год от 1 до 9999.");
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, InterfaceLanguage.text("ui.enter-a-year-from-1"));
         }
         return year;
     }

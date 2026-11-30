@@ -14,11 +14,6 @@ import org.springframework.stereotype.Component;
 
 @Component
 class BudgetPeriod {
-    private static final Locale RUSSIAN = Locale.forLanguageTag("ru");
-    private static final DateTimeFormatter TITLE = DateTimeFormatter.ofPattern("LLLL uuuu", RUSSIAN);
-    private static final DateTimeFormatter START_DATE = DateTimeFormatter.ofPattern("d MMMM uuuu", RUSSIAN);
-    static final List<String> MONTHS = Arrays.stream(Month.values())
-            .map(month -> month.getDisplayName(TextStyle.FULL_STANDALONE, RUSSIAN)).toList();
     private final YearMonth fixed;
 
     BudgetPeriod(@Value("${budget.current-month:}") String fixed) {
@@ -37,12 +32,26 @@ class BudgetPeriod {
         return fixed == null ? LocalDate.now(ZoneId.of("Europe/Moscow")) : fixed.atEndOfMonth();
     }
 
+    static List<String> months() {
+        Locale locale = InterfaceLanguage.current();
+        return Arrays.stream(Month.values())
+                .map(month -> month.getDisplayName(TextStyle.FULL_STANDALONE, locale)).toList();
+    }
+
     static String startDate(YearMonth month) {
-        return month.atDay(1).format(START_DATE);
+        Locale locale = InterfaceLanguage.current();
+        String pattern = Locale.ENGLISH.equals(locale) ? "MMMM d, uuuu" : "d MMMM uuuu";
+        return month.atDay(1).format(DateTimeFormatter.ofPattern(pattern, locale));
+    }
+
+    public String date(LocalDate date) {
+        return Locale.ENGLISH.equals(InterfaceLanguage.current())
+                ? date.format(DateTimeFormatter.ofPattern("MMMM d, uuuu", Locale.ENGLISH)) : date.toString();
     }
 
     static String title(YearMonth month) {
-        String title = month.format(TITLE);
-        return title.substring(0, 1).toUpperCase(RUSSIAN) + title.substring(1);
+        Locale locale = InterfaceLanguage.current();
+        String title = month.format(DateTimeFormatter.ofPattern("LLLL uuuu", locale));
+        return title.substring(0, 1).toUpperCase(locale) + title.substring(1);
     }
 }

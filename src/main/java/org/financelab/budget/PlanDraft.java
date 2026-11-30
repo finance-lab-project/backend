@@ -6,7 +6,7 @@ import java.util.List;
 record PlanDraft(String income, String targetUnit, String targetValue, List<Row> rows) {
     PlanDraft {
         if (targetUnit == null || rows == null || rows.stream().anyMatch(java.util.Objects::isNull)) {
-            throw new IllegalArgumentException("Проверьте поля настроек плана.");
+            throw new IllegalArgumentException(InterfaceLanguage.text("ui.check-the-plan-settings-fields"));
         }
         rows = List.copyOf(rows);
     }
@@ -18,7 +18,7 @@ record PlanDraft(String income, String targetUnit, String targetValue, List<Row>
     record Row(String code, String name, String group, String unit, String value) {
         Row {
             if (code == null || name == null || group == null || unit == null) {
-                throw new IllegalArgumentException("Проверьте поля категории.");
+                throw new IllegalArgumentException(InterfaceLanguage.text("ui.check-the-category-fields"));
             }
         }
 

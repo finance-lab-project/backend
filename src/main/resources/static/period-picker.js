@@ -1,3 +1,5 @@
+const periodMessages = document.currentScript.dataset;
+
 function periodPickerDestination(picker) {
     const target = new URL(picker.action);
     target.search = new URLSearchParams(new FormData(picker)).toString();
@@ -26,7 +28,7 @@ document.addEventListener("submit", event => {
     const selectedPeriod = month && year.value + "-" + month.value.padStart(2, "0");
     if (year.value === "0000" || (picker.dataset.latestPeriod && selectedPeriod > picker.dataset.latestPeriod)) {
         event.preventDefault();
-        year.setCustomValidity(year.value === "0000" ? "Введите год от 0001 до 9999." : "Выберите завершённый месяц.");
+        year.setCustomValidity(year.value === "0000" ? periodMessages.invalidYear : periodMessages.incompleteMonth);
         year.reportValidity();
     } else if (year.value === year.defaultValue && (!month || month.selectedOptions[0].defaultSelected)) {
         event.preventDefault();

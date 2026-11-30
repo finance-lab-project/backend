@@ -13,9 +13,9 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 class InvestmentStore {
     enum AccountKind {
-        INVESTMENT("Инвестиционный счёт"),
-        DEPOSIT("Вклад"),
-        SAVINGS("Накопительный счёт");
+        INVESTMENT("ui.investment-account"),
+        DEPOSIT("ui.deposit"),
+        SAVINGS("ui.savings-account");
 
         private final String label;
 
@@ -24,7 +24,7 @@ class InvestmentStore {
         }
 
         public String label() {
-            return label;
+            return InterfaceLanguage.text(label);
         }
     }
 

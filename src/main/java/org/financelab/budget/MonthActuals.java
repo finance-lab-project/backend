@@ -68,23 +68,23 @@ record MonthActuals(Long income, Long contributions, Map<String, Long> spending)
         } catch (DateTimeParseException invalid) {
             // Report the same field error for malformed and out-of-range dates.
         }
-        errors.put("correctionDate", "Укажите дату в этом месяце до даты сверки.");
+        errors.put("correctionDate", InterfaceLanguage.text("validation.correction-date-range"));
         return null;
     }
 
     static long fromPercent(String text, long planningIncome) {
         if (planningIncome == 0) {
-            throw new IllegalArgumentException("При нулевом доходе для плана введите сумму в рублях.");
+            throw new IllegalArgumentException(InterfaceLanguage.text("ui.enter-an-amount-in-rubles"));
         }
         String value = text == null ? "" : text.strip().replace('−', '-').replace(',', '.');
         if (!value.matches("[+-]?[0-9]+(?:\\.[0-9]+)?")) {
-            throw new IllegalArgumentException("Введите процент от дохода для плана, например 12,5.");
+            throw new IllegalArgumentException(InterfaceLanguage.text("ui.enter-a-percentage-of-planning"));
         }
         try {
             return new BigDecimal(value).movePointLeft(2).multiply(BigDecimal.valueOf(planningIncome))
                     .setScale(0, RoundingMode.HALF_UP).longValueExact();
         } catch (ArithmeticException tooLarge) {
-            throw new IllegalArgumentException("Сумма слишком велика. Уменьшите её и попробуйте снова.");
+            throw new IllegalArgumentException(InterfaceLanguage.text("validation.amount-too-large"));
         }
     }
 }

@@ -108,7 +108,7 @@ class FireStore {
             int inserted = jdbc.sql("""
                     INSERT INTO fire_account (account_id) SELECT id FROM investment_account WHERE owner = ? AND id = ?
                     """).params(owner, id).update();
-            if (inserted == 0) throw new IllegalArgumentException("Выберите счета из списка.");
+            if (inserted == 0) throw new IllegalArgumentException(InterfaceLanguage.text("ui.select-accounts-from-the-list"));
         }
     }
 }

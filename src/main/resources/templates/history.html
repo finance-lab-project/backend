@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title>Ввод истории · Finance Lab</title>
     <link rel="stylesheet" th:href="@{/budget.css}">
-    <script defer th:src="@{/period-picker.js}"></script>
+    <script th:replace="~{period-picker :: script}"></script>
     <script defer th:src="@{/money.js}"></script>
     <script defer th:src="@{/month.js}"></script>
 </head>
