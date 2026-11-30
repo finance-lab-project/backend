@@ -15,7 +15,8 @@ import org.springframework.web.servlet.mvc.support.RedirectAttributes;
 @Controller
 class ExchangeRateController {
     static final ZoneId MOSCOW = ZoneId.of("Europe/Moscow");
-    private static final DateTimeFormatter TIME = DateTimeFormatter.ofPattern("dd.MM.uuuu HH:mm:ss").withZone(MOSCOW);
+    private static final DateTimeFormatter RU_TIME = DateTimeFormatter.ofPattern("dd.MM.uuuu HH:mm:ss").withZone(MOSCOW);
+    private static final DateTimeFormatter EN_TIME = DateTimeFormatter.ofPattern("MMMM d, uuuu HH:mm:ss", java.util.Locale.ENGLISH).withZone(MOSCOW);
     private final ExchangeRates rates;
     private final BudgetPeriod period;
 
@@ -35,7 +36,8 @@ class ExchangeRateController {
         var success = rates.lastSuccess();
         if (success != null) {
             model.addAttribute("success", success);
-            model.addAttribute("successTime", TIME.format(success.time()) + " (МСК)");
+            var formatter = java.util.Locale.ENGLISH.equals(InterfaceLanguage.current()) ? EN_TIME : RU_TIME;
+            model.addAttribute("successTime", formatter.format(success.time()) + " (" + InterfaceLanguage.text("ledger.msk") + ")");
         }
         return "exchange-rates";
     }
@@ -45,8 +47,8 @@ class ExchangeRateController {
                    @RequestParam(required = false) @DateTimeFormat(iso = DateTimeFormat.ISO.DATE) LocalDate displayedDate,
                    RedirectAttributes redirect) {
         boolean refreshed = date.getYear() >= 1 && !date.isAfter(period.todayInMoscow()) && rates.refresh(date, Clock.systemUTC());
-        redirect.addFlashAttribute("refreshMessage", refreshed ? "Курсы обновлены."
-                : "Не удалось обновить курсы за " + date + ". Показаны прежние данные.");
+        redirect.addFlashAttribute("refreshMessage", refreshed ? InterfaceLanguage.text("fx.updated")
+                : InterfaceLanguage.text("fx.failed", period.date(date)));
         redirect.addAttribute("date", (!refreshed && displayedDate != null ? displayedDate : date).toString());
         return "redirect:/exchange-rates";
     }

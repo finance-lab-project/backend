@@ -129,8 +129,7 @@ for (const mobile of [false, true]) {
             }), 'Each peer link should fit within the viewport');
         }
 
-        // The sign-out button is the first tab stop on a fresh page.
-        await page.keyboard.press('Tab');
+        await tabThroughHeader(page);
         await page.keyboard.press('Tab');
         const budget = links.nth(0);
         assert.ok(await budget.evaluate(a => a === document.activeElement &&

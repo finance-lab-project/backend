@@ -1,68 +1,97 @@
 <!doctype html>
-<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Операции по счёту · Finance Lab</title>
+    <title th:text="#{ledger.title}">Операции по счёту · Finance Lab</title>
     <link rel="stylesheet" th:href="@{/budget.css}">
-    <script defer th:src="@{/instrument-search.js}"></script>
-    <script defer th:src="@{/market-valuations.js}"></script>
+    <script defer th:attr="data-search-input=#{ledger.search-input},
+            data-searching=#{ledger.searching},
+            data-choose-instrument=#{ledger.choose-instrument},
+            data-no-matches=#{ledger.no-matches},
+            data-selected=#{ledger.selected},
+            data-search-unavailable=#{ledger.search-unavailable}"
+            th:src="@{/instrument-search.js}"></script>
+    <script defer th:attr="data-per-unit=#{ledger.per-unit},
+            data-percent-of-face=#{ledger.percent-of-face},
+            data-synthetic-source=#{ledger.synthetic-source},
+            data-units=#{ledger.units},
+            data-no-quote=#{ledger.no-quote},
+            data-board=#{ledger.board},
+            data-quote=#{ledger.quote},
+            data-quote-currency=#{ledger.quote-currency},
+            data-trade-date=#{ledger.trade-date},
+            data-age-days=#{ledger.age-days},
+            data-stale=#{ledger.stale},
+            data-nominal=#{ledger.nominal},
+            data-accrued=#{ledger.accrued},
+            data-clean-value=#{ledger.clean-value},
+            data-value=#{ledger.value},
+            data-no-data=#{ledger.no-data},
+            data-refreshing=#{ledger.refreshing},
+            data-msk=#{ledger.msk},
+            data-checked=#{ledger.checked},
+            data-no-positions=#{ledger.no-positions},
+            data-refresh-cached=#{ledger.refresh-cached},
+            data-refresh-failed=#{ledger.refresh-failed}"
+            th:src="@{/market-valuations.js}"></script>
 </head>
 <body>
 <header class="app-bar">
     <span class="brand">Finance Lab</span>
-    <form th:action="@{/logout}" method="post"><button class="text-button">Выйти</button></form>
+    <form th:replace="~{language :: picker(${ledgerPath})}"></form>
+    <form th:action="@{/logout}" method="post"><button class="text-button" th:text="#{ui.sign-out}">Выйти</button></form>
 </header>
 <div class="layout">
     <aside>
         <nav th:replace="~{product-navigation :: sections('investments', @{/months/{p}(p=${period})})}"></nav>
     </aside>
     <main id="investment-ledger">
-        <a th:href="@{/investments/{p}(p=${period})}">К счетам</a>
-        <h1 th:text="|Операции · ${accountName}|"></h1>
+        <a th:href="@{/investments/{p}(p=${period})}" th:text="#{ledger.back}">К счетам</a>
+        <h1 th:text="#{ledger.heading(${accountName})}"></h1>
         <p th:if="${error}" class="error" role="alert" th:text="${error}"></p>
         <section aria-labelledby="opening-position">
-            <h2 id="opening-position">Начальная позиция</h2>
-            <p class="hint">Укажите стоимость счёта на конец дня, с которого начинается неполная история.
+            <h2 id="opening-position" th:text="#{ledger.opening}">Начальная позиция</h2>
+            <p class="hint" th:text="#{ledger.opening-help}">Укажите стоимость счёта на конец дня, с которого начинается неполная история.
                 Для дохода по операциям учитываются выплаты после этой даты. Сохранённые месячные записи имеют приоритет.</p>
             <p th:if="${openingError}" class="error" role="alert" th:text="${openingError}"></p>
             <form id="opening-form" th:action="@{${ledgerPath + '/opening'}}" method="post">
                 <div class="field-grid">
-                    <label>Дата позиции
+                    <label><span th:text="#{ledger.opening-date}">Дата позиции</span>
                         <input type="date" name="openingDate" required
                                th:value="${openingDraft != null ? openingDraft.get('openingDate') : (opening == null ? '' : opening.date())}">
                     </label>
-                    <label>Стоимость, ₽
+                    <label><span th:text="#{ledger.opening-value}">Стоимость, ₽</span>
                         <input type="text" inputmode="numeric" name="openingValue" required
                                th:value="${openingDraft != null ? openingDraft.get('openingValue') : (opening == null ? '' : @rubles.number(opening.value()))}">
                     </label>
                 </div>
-                <button class="secondary" type="submit">Сохранить позицию</button>
+                <button class="secondary" type="submit" th:text="#{ledger.save-opening}">Сохранить позицию</button>
             </form>
         </section>
         <section aria-labelledby="add-transaction">
-            <h2 id="add-transaction">Добавить операцию</h2>
+            <h2 id="add-transaction" th:text="#{ledger.add-transaction}">Добавить операцию</h2>
             <form th:replace="~{investment-transaction-form :: editor(
-                       ${ledgerPath}, ${ledgerPath + '/instruments'}, ${newFields}, 'Добавить')}"></form>
+                       ${ledgerPath}, ${ledgerPath + '/instruments'}, ${newFields}, #{ledger.add})}"></form>
         </section>
         <section aria-labelledby="market-valuations-title">
-            <h2 id="market-valuations-title">Рыночная оценка позиций</h2>
+            <h2 id="market-valuations-title" th:text="#{ledger.market-value}">Рыночная оценка позиций</h2>
             <div id="market-valuations"
                  th:attr="data-url=@{${ledgerPath + '/valuations'}},data-quotes=${stockRefresh.positions()},
                           data-succeeded-at=${stockRefresh.succeededAt()},data-failed=${stockRefresh.failed()}">
                 <form data-refresh-form method="post" th:action="@{${ledgerPath + '/valuations'}}">
-                    <button type="submit" data-refresh>Обновить котировки</button>
+                    <button type="submit" data-refresh th:text="#{ledger.refresh}">Обновить котировки</button>
                 </form>
-                <label>Автообновление на этой странице
+                <label><span th:text="#{ledger.auto-refresh}">Автообновление на этой странице</span>
                     <select data-interval>
-                        <option value="0">Выключено</option>
-                        <option value="1">Каждую минуту</option>
-                        <option value="5">Каждые 5 минут</option>
-                        <option value="15">Каждые 15 минут</option>
+                        <option value="0" th:text="#{ledger.off}">Выключено</option>
+                        <option value="1" th:text="#{ledger.each-minute}">Каждую минуту</option>
+                        <option value="5" th:text="#{ledger.five-minutes}">Каждые 5 минут</option>
+                        <option value="15" th:text="#{ledger.fifteen-minutes}">Каждые 15 минут</option>
                     </select>
                 </label>
-                <p data-manual-refresh>Последнее успешное обновление кнопкой: <time>—</time>
-                    <span data-no-success>Обновлений ещё не было.</span>
+                <p data-manual-refresh><span th:text="#{ledger.last-refresh}">Последнее успешное обновление кнопкой:</span> <time>—</time>
+                    <span data-no-success th:text="#{fx.no-success}">Обновлений ещё не было.</span>
                     <span data-successful-source></span>
                 </p>
                 <p role="status"></p>
@@ -70,28 +99,28 @@
             </div>
         </section>
         <section aria-labelledby="transaction-history">
-            <h2 id="transaction-history">История операций</h2>
-            <a th:href="@{/exchange-rates(date=${valuationDate})}">Курсы валют</a>
+            <h2 id="transaction-history" th:text="#{ledger.history}">История операций</h2>
+            <a th:href="@{/exchange-rates(date=${valuationDate})}" th:text="#{fx.rates}">Курсы валют</a>
             <p th:unless="${entries.isEmpty()}" id="historical-total"
-               th:text="${historicalTotal == null ? 'Сумма операций · неполный итог в ₽' : 'Сумма операций · ' + @rubles.display(historicalTotal)}"></p>
+               th:text="${historicalTotal == null ? #messages.msg('fx.transaction-incomplete') : #messages.msg('fx.transactions') + ' · ' + @rubles.display(historicalTotal)}"></p>
             <ul th:unless="${entries.isEmpty()}">
                 <li th:each="subtotal : ${historicalOriginal}" th:text="|${subtotal.value.toPlainString()} ${subtotal.key}|"></li>
             </ul>
-            <p th:if="${entries.isEmpty()}">Операций пока нет.</p>
+            <p th:if="${entries.isEmpty()}" th:text="#{ledger.no-transactions}">Операций пока нет.</p>
             <details class="plan-row" th:each="entry : ${entries}" th:open="${draftId == entry.id()}"
                      th:attr="data-entry-id=${entry.id()}">
                 <summary>
-                    <time th:datetime="${entry.date()}" th:text="${entry.date()}"></time>
+                    <time th:datetime="${entry.date()}" th:text="${@budgetPeriod.date(entry.date())}"></time>
                     <span th:text="${entry.type().label()}"></span>
                     <span th:text="${entry.instrument()}"></span>
                     <span data-cash-change th:text="|${entry.cashChange()} ${entry.currency()}|"></span>
-                    <span data-historical-rub th:text="${historical.get(entry.id()).total() == null ? 'Нет сохранённого курса' :
-                          @rubles.display(historical.get(entry.id()).total()) + ' · ' + historical.get(entry.id()).rate().details()}"></span>
-                    <span>· Редактировать</span>
+                    <span data-historical-rub th:text="${historical.get(entry.id()).total() == null ? #messages.msg('fx.no-stored-rate') :
+                          @rubles.display(historical.get(entry.id()).total()) + ' · ' + @fxDisplay.rate(historical.get(entry.id()).rate())}"></span>
+                    <span>· <span th:text="#{ui.edit}">Редактировать</span></span>
                 </summary>
                 <form th:replace="~{investment-transaction-form :: editor(
                            ${ledgerPath + '/' + entry.id()}, ${ledgerPath + '/instruments'},
-                           ${draftId == entry.id() ? draft : entry.fields()}, 'Сохранить')}"></form>
+                           ${draftId == entry.id() ? draft : entry.fields()}, #{ui.save})}"></form>
             </details>
         </section>
     </main>

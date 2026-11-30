@@ -1,4 +1,5 @@
 (() => {
+    const messages = document.currentScript.dataset;
     const panel = document.querySelector('#market-valuations');
     const button = panel.querySelector('[data-refresh]');
     const refreshForm = panel.querySelector('[data-refresh-form]');
@@ -10,7 +11,7 @@
     const successfulSource = manualRefresh.querySelector('[data-successful-source]');
     const noSuccess = manualRefresh.querySelector('[data-no-success]');
     const preference = 'valuation-interval:' + panel.dataset.url;
-    const moscowClock = new Intl.DateTimeFormat('ru-RU', {
+    const moscowClock = new Intl.DateTimeFormat(document.documentElement.lang, {
         timeZone: 'Europe/Moscow', year: 'numeric', month: '2-digit', day: '2-digit',
         hour: '2-digit', minute: '2-digit', second: '2-digit', hourCycle: 'h23',
     });
@@ -21,30 +22,49 @@
     let quotes = savedQuotes;
     let refreshing = false;
 
+    const tradeDay = new Intl.DateTimeFormat(document.documentElement.lang, {
+        timeZone: 'UTC', year: 'numeric', month: 'long', day: 'numeric',
+    });
+
+    function quoteDate(iso) {
+        return document.documentElement.lang === 'en' ? tradeDay.format(new Date(iso + 'T00:00:00Z')) : iso;
+    }
+
+    function quoteSource(source) {
+        return source === 'Синтетические данные (формат MOEX)' || source === 'Synthetic data (MOEX format)'
+            ? messages.syntheticSource : source;
+    }
+
+    function quoteUnit(unit) {
+        if (unit === 'за единицу' || unit === 'per unit') return messages.perUnit;
+        if (unit === '% от номинала' || unit === '% of face value') return messages.percentOfFace;
+        return unit;
+    }
+
     function render(position, today) {
         const item = document.createElement('li');
-        const holding = position.instrument + ' · Количество: ' + position.units;
+        const holding = position.instrument + ' · ' + messages.units + ': ' + position.units;
         if (!position.tradeDate) {
-            item.textContent = holding + ' · Нет котировки';
+            item.textContent = holding + ' · ' + messages.noQuote;
             return item;
         }
         const age = today === null ? position.ageDays : (today - Date.parse(position.tradeDate)) / dayMs;
         const details = [
             holding,
-            position.source,
-            'Режим торгов: ' + position.board,
-            'Котировка: ' + position.price + ' ' + position.quoteUnit,
-            'Валюта: ' + position.currency,
-            'Дата торгов: ' + position.tradeDate,
-            'Возраст (дней): ' + age,
+            quoteSource(position.source),
+            messages.board + ': ' + position.board,
+            messages.quote + ': ' + position.price + ' ' + quoteUnit(position.quoteUnit),
+            messages.quoteCurrency + ': ' + position.currency,
+            messages.tradeDate + ': ' + quoteDate(position.tradeDate),
+            messages.ageDays + ': ' + age,
         ];
-        if (today !== null && age > 7) details.push('Котировка устарела');
+        if (today !== null && age > 7) details.push(messages.stale);
         if (position.nominal !== null) {
-            details.push('Номинал: ' + position.nominal + ' ' + position.currency,
-                'НКД за единицу: ' + (position.accrued === null ? 'нет данных' : position.accrued + ' ' + position.currency),
-                'Оценка без НКД: ' + position.cleanValue + ' ' + position.currency);
+            details.push(messages.nominal + ': ' + position.nominal + ' ' + position.currency,
+                messages.accrued + ': ' + (position.accrued === null ? messages.noData : position.accrued + ' ' + position.currency),
+                messages.cleanValue + ': ' + position.cleanValue + ' ' + position.currency);
         }
-        details.push('Оценка: ' + (position.value === null ? 'нет данных' : position.value + ' ' + position.currency));
+        details.push(messages.value + ': ' + (position.value === null ? messages.noData : position.value + ' ' + position.currency));
         item.textContent = details.join(' · ');
         return item;
     }
@@ -66,16 +86,16 @@
 
     function showSuccess(time, data) {
         lastRefresh.dateTime = time;
-        lastRefresh.textContent = moscowClock.format(new Date(time)) + ' (МСК)';
+        lastRefresh.textContent = moscowClock.format(new Date(time)) + ' (' + messages.msk + ')';
         noSuccess.hidden = true;
         successfulSource.textContent = [...new Set(data.filter(position => position.tradeDate)
-            .map(position => position.source + ' · Дата торгов: ' + position.tradeDate))].join('; ');
+            .map(position => quoteSource(position.source) + ' · ' + messages.tradeDate + ': ' + quoteDate(position.tradeDate)))].join('; ');
     }
 
     function showFailure() {
         status.textContent = positions.childElementCount
-            ? 'Не удалось обновить котировки. Показаны последние полученные данные.'
-            : 'Не удалось получить котировки. Повторите обновление.';
+            ? messages.refreshCached
+            : messages.refreshFailed;
     }
 
     function schedule() {
@@ -90,7 +110,7 @@
         clearTimeout(timer);
         refreshing = true;
         button.disabled = true;
-        status.textContent = 'Обновление котировок…';
+        status.textContent = messages.refreshing;
         try {
             const response = await fetch(panel.dataset.url, {
                 method: byButton ? 'POST' : 'GET',
@@ -109,7 +129,7 @@
                 savedQuotes = data;
             }
             renderQuotes(data);
-            status.textContent = quotes.length ? 'Котировки проверены.' : 'Открытых позиций нет.';
+            status.textContent = quotes.length ? messages.checked : messages.noPositions;
         } catch {
             if (byButton && Number(interval.value) === 0 && savedQuotes.length) renderQuotes(savedQuotes);
             else renderQuotes();

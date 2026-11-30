@@ -94,10 +94,25 @@ class InterfaceLanguage {
     private static URI screen(String value) {
         int separator = value.indexOf('?');
         String path = separator < 0 ? value : value.substring(0, separator);
+        if ("/exchange-rates".equals(path)) {
+            return exchangeRateScreen(separator < 0 ? "" : value.substring(separator + 1));
+        }
         if (!SCREEN_PATH.matcher(path).matches()) return URI.create("/");
 
         String query = separator < 0 ? "" : value.substring(separator + 1);
         return URI.create(SCREEN_QUERY.matcher(query).matches() ? path + "?" + query : path);
+    }
+
+    private static URI exchangeRateScreen(String query) {
+        if (query.matches("date=[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+            try {
+                var date = java.time.LocalDate.parse(query.substring(5));
+                if (date.getYear() > 0) return URI.create("/exchange-rates?date=" + date);
+            } catch (java.time.format.DateTimeParseException invalidDate) {
+                // A malformed date does not identify a valuation day.
+            }
+        }
+        return URI.create("/exchange-rates");
     }
 
     public String currentScreen(String fallback) {

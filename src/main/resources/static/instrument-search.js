@@ -1,4 +1,5 @@
 document.querySelectorAll('[data-instrument-search]').forEach(picker => {
+    const messages = document.currentScript.dataset;
     const query = picker.querySelector('input');
     const searchButton = picker.querySelector('[data-search-button]');
     const status = picker.querySelector('[role="status"]');
@@ -16,12 +17,12 @@ document.querySelectorAll('[data-instrument-search]').forEach(picker => {
         clearResults();
         const term = query.value.trim();
         if (!term) {
-            status.textContent = 'Введите тикер, ISIN или название.';
+            status.textContent = messages.searchInput;
             return;
         }
         pending = new AbortController();
         const { signal } = pending;
-        status.textContent = 'Поиск…';
+        status.textContent = messages.searching;
         try {
             const url = new URL(picker.dataset.instrumentSearch, location.href);
             url.searchParams.set('q', term);
@@ -29,7 +30,7 @@ document.querySelectorAll('[data-instrument-search]').forEach(picker => {
             if (!response.ok) throw new Error('Catalogue unavailable');
             const matches = await response.json();
             if (signal.aborted) return;
-            status.textContent = matches.length ? 'Выберите инструмент.' : 'Инструменты не найдены.';
+            status.textContent = matches.length ? messages.chooseInstrument : messages.noMatches;
             for (const match of matches) {
                 const item = document.createElement('li');
                 const button = document.createElement('button');
@@ -38,14 +39,14 @@ document.querySelectorAll('[data-instrument-search]').forEach(picker => {
                 button.addEventListener('click', () => {
                     instrument.value = match.isin;
                     clearResults();
-                    status.textContent = `Выбран инструмент ${match.name} · ${match.type} · ${match.isin}`;
+                    status.textContent = messages.selected.replace('{0}', () => `${match.name} · ${match.type} · ${match.isin}`);
                     instrument.focus();
                 });
                 item.append(button);
                 results.append(item);
             }
         } catch {
-            if (!signal.aborted) status.textContent = 'Каталог недоступен. Введите код инструмента вручную.';
+            if (!signal.aborted) status.textContent = messages.searchUnavailable;
         }
     }
 

@@ -14,27 +14,25 @@ import org.springframework.transaction.annotation.Transactional;
 @Repository
 class InvestmentLedger {
     enum Type {
-        BUY("Покупка", true, false),
-        SELL("Продажа", true, true),
-        TRANSFER_IN("Пополнение", false, true),
-        TRANSFER_OUT("Вывод", false, false),
-        DIVIDEND("Дивиденды", false, true),
-        COUPON("Купон", false, true),
-        INTEREST("Проценты", false, true),
-        TAX("Налог", false, false),
-        COMMISSION("Комиссия", false, false);
+        BUY(true, false),
+        SELL(true, true),
+        TRANSFER_IN(false, true),
+        TRANSFER_OUT(false, false),
+        DIVIDEND(false, true),
+        COUPON(false, true),
+        INTEREST(false, true),
+        TAX(false, false),
+        COMMISSION(false, false);
 
-        private final String label;
         private final boolean trade;
         private final boolean inflow;
 
-        Type(String label, boolean trade, boolean inflow) {
-            this.label = label;
+        Type(boolean trade, boolean inflow) {
             this.trade = trade;
             this.inflow = inflow;
         }
 
-        public String label() { return label; }
+        public String label() { return InterfaceLanguage.text("ledger.type." + name()); }
         boolean trade() { return trade; }
         boolean transfer() { return this == TRANSFER_IN || this == TRANSFER_OUT; }
     }

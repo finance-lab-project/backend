@@ -223,8 +223,9 @@ class CurrencyReportingTest {
             assertPayoutReports(mvc, report, "Неполный итог в ₽ · нет сохранённого курса");
             mvc.perform(post("/language").principal(() -> "owner-a").param("screen", report).param("language", "en"))
                     .andExpect(status().isSeeOther());
-            assertThat(page(mvc, "/fire").expectFirst("#income-total").text())
-                    .isEqualTo("Incomplete RUB total · missing stored exchange rate");
+            assertPayoutReports(mvc, report, "Incomplete RUB total · missing stored exchange rate");
+            assertThat(page(mvc, report).expectFirst("#account-" + id + " [data-ledger-income]").text())
+                    .isEqualTo("Transaction income · missing stored exchange rate.");
             mvc.perform(post("/language").principal(() -> "owner-a").param("screen", report).param("language", "ru"))
                     .andExpect(status().isSeeOther());
             var euro = app.getBean(InvestmentLedger.class).read("owner-a", id).getFirst();

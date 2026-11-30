@@ -100,7 +100,7 @@ class InvestmentLedgerController {
                     .orElseThrow(InvestmentLedgerController::notFound);
             if (!manual.isEmpty() && !entry.currency().equals("RUB")) {
                 BigDecimal value = ExchangeRates.decimal(manual, 12);
-                if (value.signum() == 0) throw new IllegalArgumentException("Введите курс больше нуля.");
+                if (value.signum() == 0) throw new IllegalArgumentException(InterfaceLanguage.text("fx.positive-rate"));
                 rate = new ExchangeRates.Rate(value, date, "Ручной курс");
             } else {
                 rate = previous != null && previous.date().equals(entry.date()) && previous.currency().equals(entry.currency())
@@ -129,9 +129,9 @@ class InvestmentLedgerController {
         InvestmentLedger.Opening opening;
         try {
             long value = Rubles.parse(fields.get("openingValue"));
-            if (value < 0) throw new IllegalArgumentException("Укажите неотрицательную стоимость.");
+            if (value < 0) throw new IllegalArgumentException(InterfaceLanguage.text("ledger.invalid-opening-value"));
             opening = new InvestmentLedger.Opening(parseDate(field(fields, "openingDate"),
-                    "Укажите дату начальной позиции."), value);
+                    InterfaceLanguage.text("ledger.invalid-opening-date")), value);
         } catch (IllegalArgumentException invalid) {
             model.addAttribute("openingError", invalid.getMessage());
             model.addAttribute("openingDraft", fields);
@@ -187,27 +187,27 @@ class InvestmentLedgerController {
 
     private static Entry parse(long id, Map<String, String> fields) {
         String date = field(fields, "date");
-        parseDate(date, "Укажите дату операции.");
+        parseDate(date, InterfaceLanguage.text("ledger.invalid-date"));
         Type type;
         try {
             type = Type.valueOf(field(fields, "type"));
         } catch (IllegalArgumentException invalid) {
-            throw new IllegalArgumentException("Выберите тип операции.");
+            throw new IllegalArgumentException(InterfaceLanguage.text("ledger.invalid-type"));
         }
         String currency = field(fields, "currency").toUpperCase(Locale.ROOT);
         if (!currency.matches("[A-Z]{3}")) {
-            throw new IllegalArgumentException("Укажите трёхбуквенный код валюты.");
+            throw new IllegalArgumentException(InterfaceLanguage.text("ledger.invalid-currency"));
         }
         String instrument = field(fields, "instrument");
         if (instrument.length() > 120 || (type.trade() && instrument.isEmpty())
                 || (type.transfer() && !instrument.isEmpty())) {
-            throw new IllegalArgumentException("Для покупки и продажи укажите инструмент до 120 символов. Для перевода оставьте поле пустым.");
+            throw new IllegalArgumentException(InterfaceLanguage.text("ledger.invalid-instrument"));
         }
         return new Entry(id, date, type, instrument,
-                decimal(fields, "units", "Количество", type.trade(), type.trade()),
-                decimal(fields, "unitPrice", "Цена за единицу", type.trade(), type.trade()),
-                monetary(fields, "amount", "Сумма", !type.trade(), !type.trade(), currency), currency,
-                monetary(fields, "fee", "Комиссия", false, true, currency));
+                decimal(fields, "units", "ledger.units", type.trade(), type.trade()),
+                decimal(fields, "unitPrice", "ledger.unit-price", type.trade(), type.trade()),
+                monetary(fields, "amount", "ledger.amount", !type.trade(), !type.trade(), currency), currency,
+                monetary(fields, "fee", "ledger.fee-short", false, true, currency));
     }
 
     private static LocalDate parseDate(String date, String error) {
@@ -226,24 +226,26 @@ class InvestmentLedgerController {
         return fields.getOrDefault(key, "").strip();
     }
 
-    private static String monetary(Map<String, String> fields, String key, String label,
+    private static String monetary(Map<String, String> fields, String key, String labelKey,
                                    boolean required, boolean applicable, String currency) {
-        String value = decimal(fields, key, label, required, applicable);
+        String value = decimal(fields, key, labelKey, required, applicable);
         if (!value.isEmpty() && ("RUB".equals(currency) || ExchangeRates.FOREIGN.contains(currency))
                 && new BigDecimal(value).stripTrailingZeros().scale() > 2) {
-            throw new IllegalArgumentException("В поле «" + label + "» укажите не более двух знаков после запятой.");
+            throw new IllegalArgumentException(InterfaceLanguage.text("fx.field-scale", InterfaceLanguage.text(labelKey)));
         }
         return value;
     }
 
-    private static String decimal(Map<String, String> fields, String key, String label,
+    private static String decimal(Map<String, String> fields, String key, String labelKey,
                                   boolean required, boolean applicable) {
         String value = field(fields, key).replace(',', '.');
         if (!required && value.isEmpty()) return "";
-        if (!applicable) throw new IllegalArgumentException("Оставьте поле «" + label + "» пустым для этого типа операции.");
+        if (!applicable) {
+            throw new IllegalArgumentException(InterfaceLanguage.text("ledger.inapplicable-field", InterfaceLanguage.text(labelKey)));
+        }
         if (!value.matches("[0-9]{1,18}(\\.[0-9]{1,12})?")
                 || (required && new BigDecimal(value).signum() == 0)) {
-            throw new IllegalArgumentException("Проверьте поле «" + label + "».");
+            throw new IllegalArgumentException(InterfaceLanguage.text("ledger.invalid-field", InterfaceLanguage.text(labelKey)));
         }
         return value;
     }
