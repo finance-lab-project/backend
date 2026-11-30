@@ -29,9 +29,19 @@ java --enable-native-access=ALL-UNNAMED -jar finance-lab-0.4.0.jar --spring.prof
 
 Open [the local budget](http://127.0.0.1:8080/) and sign in as `owner-a` with the printed password. March 2027 opens with 50,000 ₽ of actual income, 10,000 ₽ of investment contributions and 6,000 ₽ spent on food. Choose **Редактировать** to change a figure, then **Сохранить** to see the updated month. Stop the app with Ctrl+C. For a source build, empty budget or two-device walkthrough, see the [fixture guide](docs/budget-pilot-guide.md#run-the-local-fixture).
 
-## Hosted acceptance checks
+## Contributing
 
-If Maven Central, loopback sockets or Chromium are unavailable locally, submit the change and its executable regression to CI. Use the dependency versions in the POM. The required `verify` job starts the built JAR against a temporary synthetic demo database and runs the Node tests in `src/test/js`, `src/test/browser` and, when present, `src/test/lighthouse`. Browser tests can reuse `demoPage` and `signIn` from `src/test/browser/fixture.cjs`. The check attaches reports to the tested Git revision. The product worker resumes review on success or uses the failed job's diagnostics to repair the change.
+Fork and clone the repository, then create a branch from `main`. Follow the [source build and local run instructions](docs/budget-pilot-guide.md#run-the-local-fixture) with JDK 25 and Maven 3.9 or newer. Use the synthetic demo to reproduce the behavior and check your change.
+
+Open a pull request against `main`. Link the issue if there is one, describe what changed, and list the checks you ran and their results. Include a regression test for behavior changes and use synthetic data in examples and screenshots.
+
+Finance Lab source and documentation are licensed under the [MIT License](LICENSE) (SPDX `MIT`). Retain applicable copyright, license and attribution notices for third-party components, including those carried in dependency JARs. If your change adds third-party code, assets or data, document the source and applicable terms and include any required notices. See the existing [Moscow Exchange](docs/moex-instrument-source.md) and [Sber](docs/sber-retail-savings-source.md) source assessments.
+
+Report suspected vulnerabilities privately using the instructions in [SECURITY.md](SECURITY.md).
+
+### Hosted acceptance checks
+
+The [Build and tests workflow](https://github.com/finance-lab-project/finance-lab/actions/workflows/verify.yml) runs on pull requests targeting `main`. Its required `verify` job runs Maven verification with the versions in the POM. It checks the packaged runtime dependencies against the original Maven JARs and records their notice files. It starts the built JAR with the `fixture` profile and a fresh temporary database, signs in with both disposable accounts, and checks their empty budgets. The job also runs the Node tests in `src/test/js` and starts the seeded demo separately for `src/test/browser` and, when present, `src/test/lighthouse`. Browser tests can reuse `demoPage` and `signIn` from `src/test/browser/fixture.cjs`. If Maven Central, loopback sockets or Chromium are unavailable locally, use the workflow results for the tested revision.
 
 ## Documentation
 
