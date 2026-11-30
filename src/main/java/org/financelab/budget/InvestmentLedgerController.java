@@ -35,15 +35,18 @@ class InvestmentLedgerController {
     private final ExchangeRates rates;
     private final CurrencyBalances currencies;
     private final StockRefreshes stockRefreshes;
+    private final InvestmentOverview overview;
 
     InvestmentLedgerController(InvestmentLedger ledger, InstrumentCatalogue catalogue, MarketValuations valuations,
-                               ExchangeRates rates, CurrencyBalances currencies, StockRefreshes stockRefreshes) {
+                               ExchangeRates rates, CurrencyBalances currencies, StockRefreshes stockRefreshes,
+                               InvestmentOverview overview) {
         this.ledger = ledger;
         this.catalogue = catalogue;
         this.valuations = valuations;
         this.rates = rates;
         this.currencies = currencies;
         this.stockRefreshes = stockRefreshes;
+        this.overview = overview;
     }
 
     @GetMapping("/instruments")
@@ -74,6 +77,17 @@ class InvestmentLedgerController {
         var saved = stockRefreshes.refresh(accountId, ledger.read(owner, accountId), Clock.systemUTC());
         if (saved.succeededAt() != null) response.setHeader("X-Quote-Refreshed-At", saved.succeededAt());
         return saved.positions();
+    }
+
+    @GetMapping("/overview")
+    String overview(Principal principal, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
+                    @PathVariable long accountId, Model model, HttpServletResponse response) {
+        path(month, accountId);
+        String owner = PilotIdentity.ownerId(principal);
+        ledger.accountName(owner, accountId).orElseThrow(InvestmentLedgerController::notFound);
+        response.setHeader("Cache-Control", "no-store");
+        model.addAttribute("snapshot", overview.forMonth(owner, accountId, month));
+        return "investment-overview :: content";
     }
 
     @GetMapping
@@ -152,6 +166,7 @@ class InvestmentLedgerController {
         }
         model.addAttribute("accountName", name);
         model.addAttribute("period", month);
+        model.addAttribute("periodTitle", BudgetPeriod.title(month));
         model.addAttribute("valuationDate", currencies.valuationDate(month));
         model.addAttribute("ledgerPath", path);
         model.addAttribute("stockRefresh", stockRefreshes.saved(accountId));

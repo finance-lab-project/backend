@@ -1,8 +1,11 @@
 package org.financelab.budget;
 
 import java.math.BigDecimal;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.YearMonth;
+import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -99,6 +102,7 @@ class InvestmentLedger {
     record Historical(ExchangeRates.Rate rate, BigDecimal total) {}
 
     record Opening(LocalDate date, long value) {}
+    record OverviewHistory(List<Entry> entries, LocalDate latestOpening, boolean unknownOpeningComposition) {}
     record IncomeKey(long accountId, YearMonth month) {}
     record Payout(BigDecimal rubles) {
         Payout plus(Payout other) {
@@ -174,11 +178,45 @@ class InvestmentLedger {
                 JOIN investment_account a ON a.id = t.account_id
                 WHERE a.owner = ? AND a.id = ?
                 ORDER BY t.operation_date DESC, t.id DESC
-                """).params(owner, accountId)
-                .query((rs, index) -> new Entry(rs.getLong("id"), rs.getString("operation_date"),
-                        Type.valueOf(rs.getString("type")), rs.getString("instrument"), rs.getString("units"),
-                        rs.getString("unit_price"), rs.getString("amount"), rs.getString("currency"),
-                        rs.getString("fee"))).list();
+                """).params(owner, accountId).query((rs, index) -> entry(rs)).list();
+    }
+
+    OverviewHistory overviewHistory(String owner, Long accountId, LocalDate date) {
+        var statement = jdbc.sql("""
+                SELECT t.*, o.position_date, o.value AS opening_value,
+                       o.account_id IS NULL AND EXISTS (
+                           SELECT 1 FROM investment_month m WHERE m.account_id = a.id
+                       ) AS missing_opening
+                  FROM investment_account a
+                  LEFT JOIN investment_opening o ON o.account_id = a.id AND o.position_date <= :date
+                  LEFT JOIN investment_transaction t ON t.account_id = a.id AND t.operation_date <= :date
+                       AND (o.position_date IS NULL OR t.operation_date > o.position_date)
+                 WHERE a.owner = :owner
+                """ + (accountId == null ? "" : " AND a.id = :accountId")
+                + " ORDER BY t.operation_date DESC, t.id DESC")
+                .param("owner", owner).param("date", date.toString());
+        if (accountId != null) statement.param("accountId", accountId);
+        return statement.query(rs -> {
+            var entries = new ArrayList<Entry>();
+            LocalDate latestOpening = null;
+            boolean unknownComposition = false;
+            while (rs.next()) {
+                unknownComposition |= rs.getBoolean("missing_opening");
+                if (rs.getString("position_date") != null) {
+                    var opening = LocalDate.parse(rs.getString("position_date"));
+                    if (latestOpening == null || opening.isAfter(latestOpening)) latestOpening = opening;
+                    unknownComposition |= rs.getLong("opening_value") != 0;
+                }
+                if (rs.getString("operation_date") != null) entries.add(entry(rs));
+            }
+            return new OverviewHistory(entries, latestOpening, unknownComposition);
+        });
+    }
+
+    private static Entry entry(ResultSet rs) throws SQLException {
+        return new Entry(rs.getLong("id"), rs.getString("operation_date"),
+                Type.valueOf(rs.getString("type")), rs.getString("instrument"), rs.getString("units"),
+                rs.getString("unit_price"), rs.getString("amount"), rs.getString("currency"), rs.getString("fee"));
     }
 
     @Transactional

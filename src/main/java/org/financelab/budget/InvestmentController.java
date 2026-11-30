@@ -31,12 +31,15 @@ class InvestmentController {
     private final BudgetPeriod period;
     private final MonthStore budget;
     private final CurrencyBalances currencies;
+    private final InvestmentOverview overview;
 
-    InvestmentController(InvestmentStore store, BudgetPeriod period, MonthStore budget, CurrencyBalances currencies) {
+    InvestmentController(InvestmentStore store, BudgetPeriod period, MonthStore budget, CurrencyBalances currencies,
+                         InvestmentOverview overview) {
         this.store = store;
         this.period = period;
         this.budget = budget;
         this.currencies = currencies;
+        this.overview = overview;
     }
 
     @GetMapping
@@ -55,6 +58,15 @@ class InvestmentController {
         String owner = PilotIdentity.ownerId(principal);
         requireValidYear(month.getYear());
         return view(model, owner, month, store.read(owner, month));
+    }
+
+    @GetMapping("/{month}/overview")
+    String overview(Principal principal, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
+                    Model model, HttpServletResponse response) {
+        requireValidYear(month.getYear());
+        response.setHeader("Cache-Control", "no-store");
+        model.addAttribute("snapshot", overview.forMonth(PilotIdentity.ownerId(principal), null, month));
+        return "investment-overview :: content";
     }
 
     @PostMapping("/{month}/accounts")

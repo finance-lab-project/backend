@@ -12,6 +12,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
 import org.springframework.stereotype.Component;
+import org.springframework.web.server.ResponseStatusException;
 
 @Component
 class MarketValuations {
@@ -56,6 +57,10 @@ class MarketValuations {
     }
 
     List<Position> asOf(List<InvestmentLedger.Entry> entries, LocalDate date) {
+        return asOf(entries, date, false);
+    }
+
+    List<Position> asOf(List<InvestmentLedger.Entry> entries, LocalDate date, boolean allowUnavailableQuotes) {
         Map<String, BigDecimal> holdings = new LinkedHashMap<>();
         for (var entry : entries) {
             if (!entry.type().trade() || LocalDate.parse(entry.date()).isAfter(date)) continue;
@@ -65,13 +70,19 @@ class MarketValuations {
                     BigDecimal::add);
         }
         return holdings.entrySet().stream().filter(entry -> entry.getValue().signum() != 0)
-                .map(entry -> value(entry.getKey(), entry.getValue(), date)).toList();
+                .map(entry -> value(entry.getKey(), entry.getValue(), date, allowUnavailableQuotes)).toList();
     }
 
-    private Position value(String instrument, BigDecimal units, LocalDate date) {
-        Quote quote = synthetic ? DEMO_QUOTES.stream()
-                .filter(candidate -> candidate.instrument().equals(instrument) && !candidate.tradeDate().isAfter(date))
-                .max(Comparator.comparing(Quote::tradeDate)).orElse(null) : moex.latest(instrument, date);
+    private Position value(String instrument, BigDecimal units, LocalDate date, boolean allowUnavailableQuotes) {
+        Quote quote;
+        try {
+            quote = synthetic ? DEMO_QUOTES.stream()
+                    .filter(candidate -> candidate.instrument().equals(instrument) && !candidate.tradeDate().isAfter(date))
+                    .max(Comparator.comparing(Quote::tradeDate)).orElse(null) : moex.latest(instrument, date);
+        } catch (ResponseStatusException unavailable) {
+            if (!allowUnavailableQuotes) throw unavailable;
+            quote = null;
+        }
         if (quote == null) {
             return new Position(instrument, display(units), null, null, null, null, null, null,
                     null, false, null, null, null, null);

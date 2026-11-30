@@ -35,7 +35,7 @@ aside { padding: 2rem 1rem; background: #f0edf5; }
 .nav-link, .selected { display: flex; align-items: center; min-height: 44px; padding: .45rem .65rem; }
 .nav-link { color: var(--accent); }
 .nav-link[aria-current], .selected { background: #eaddff; color: #391e72; border-radius: 1rem; }
-#month, #history, #year-report, #investments { width: 100%; max-width: 82rem; padding: 1.8rem clamp(1rem, 3vw, 3rem) 3rem; margin-inline: auto; }
+#month, #history, #year-report, #investments, #investment-ledger { width: 100%; max-width: 82rem; padding: 1.8rem clamp(1rem, 3vw, 3rem) 3rem; margin-inline: auto; }
 .period-bar, .actions { display: flex; align-items: center; gap: .65rem; }
 .period-bar { justify-content: space-between; padding: .45rem 0 .9rem; }
 .period-picker { display: flex; flex-wrap: wrap; align-items: end; gap: .5rem; margin-top: .4rem; }
@@ -97,7 +97,7 @@ input[aria-invalid="true"] { border-color: var(--error); }
     #month th, #month td { padding-inline: .35rem; }
 }
 @media (max-width: 46rem) {
-    #month, #history, #year-report, #investments { padding: .6rem 1rem 2rem; }
+    #month, #history, #year-report, #investments, #investment-ledger { padding: .6rem 1rem 2rem; }
     .period-bar { position: sticky; top: 0; z-index: 1; flex-wrap: wrap; background: #faf9fc; border-bottom: 1px solid var(--line); }
     .actions { gap: .25rem; }
     .actions > * { padding-inline: .8rem; }
@@ -175,3 +175,8 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .guest-page { max-width: 64rem; margin-inline: auto; padding: clamp(1rem, 4vw, 3rem); }
 .guest-page > p, .guest-page table { margin-top: .8rem; }
 .guest-links { display: flex; flex-wrap: wrap; gap: .65rem; margin-top: 1.2rem; }
+
+.investment-links { display: flex; flex-wrap: wrap; gap: .3rem 1rem; margin-bottom: .65rem; }
+.investment-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); }
+#investment-ledger, #ledger-overview { overflow-wrap: anywhere; }
+#ledger-overview .summary { margin-block: .5rem 1rem; }

@@ -50,7 +50,7 @@ test('touch selects an Investments month and Back restores the starting period',
     const heading = page.locator('#investment-period');
     assert.equal(await month.getAttribute('size'), null);
     assert.equal(await month.inputValue(), '3');
-    assert.equal(await heading.innerText(), 'Март 2027');
+    assert.equal(await heading.innerText(), 'Сводка в рублях · Март 2027');
 
     await month.tap();
     // Headless Chromium does not expose its native option popup to Playwright.
@@ -59,12 +59,12 @@ test('touch selects an Investments month and Back restores the starting period',
         month.selectOption('4'),
     ]);
     assert.equal(await month.inputValue(), '4');
-    assert.equal(await heading.innerText(), 'Апрель 2027');
+    assert.equal(await heading.innerText(), 'Сводка в рублях · Апрель 2027');
 
     await page.goBack();
     assert.equal(new URL(page.url()).pathname, '/investments/2027-03');
     assert.equal(await month.inputValue(), '3');
-    assert.equal(await heading.innerText(), 'Март 2027');
+    assert.equal(await heading.innerText(), 'Сводка в рублях · Март 2027');
 });
 
 for (const editor of ['months', 'history']) {

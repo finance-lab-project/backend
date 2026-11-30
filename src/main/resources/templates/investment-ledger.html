@@ -35,6 +35,7 @@
             data-refresh-cached=#{ledger.refresh-cached},
             data-refresh-failed=#{ledger.refresh-failed}"
             th:src="@{/market-valuations.js}"></script>
+    <script defer th:src="@{/investment-overview.js}"></script>
 </head>
 <body>
 <header class="app-bar">
@@ -49,7 +50,18 @@
     <main id="investment-ledger">
         <a th:href="@{/investments/{p}(p=${period})}" th:text="#{ledger.back}">К счетам</a>
         <h1 th:text="#{ledger.heading(${accountName})}"></h1>
+        <nav class="investment-links" aria-label="Разделы счёта" th:aria-label="#{overview.account-sections}">
+            <a href="#portfolio-holdings" th:text="#{overview.month-holdings}">Позиции за выбранный месяц</a>
+            <a href="#market-valuations-title" th:text="#{overview.current-holdings}">Текущие позиции</a>
+            <a href="#transaction-history" th:text="#{ledger.history}">История операций</a>
+            <a href="#add-transaction" th:text="#{ledger.add-transaction}">Добавить операцию</a>
+        </nav>
         <p th:if="${error}" class="error" role="alert" th:text="${error}"></p>
+        <section aria-labelledby="account-overview-title">
+            <h2 id="account-overview-title" th:text="#{overview.account-title(${periodTitle})}"></h2>
+            <p role="status" id="overview-status" th:attr="data-failure=#{overview.failed}" th:text="#{overview.loading-account}">Загрузка оценки счёта…</p>
+            <div id="ledger-overview" th:attr="data-url=@{${ledgerPath + '/overview'}}"></div>
+        </section>
         <section aria-labelledby="opening-position">
             <h2 id="opening-position" th:text="#{ledger.opening}">Начальная позиция</h2>
             <p class="hint" th:text="#{ledger.opening-help}">Укажите стоимость счёта на конец дня, с которого начинается неполная история.

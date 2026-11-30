@@ -278,6 +278,11 @@ test('ledger movements remain separate from a future-only month-end snapshot', a
     assert.equal(await rub.locator('[data-payouts]').innerText(), '10');
     assert.equal(await rub.locator('[data-net-transfers]').innerText(), '30');
     assert.equal(await movements.locator('dd').count(), 3);
+    const overview = page.locator('#ledger-overview [data-currency="RUB"]');
+    assert.equal(await overview.locator('[data-cash]').innerText(), 'Нет полной оценки');
+    assert.equal(await overview.locator('[data-value]').innerText(), 'Нет полной оценки');
+    assert.equal(await overview.locator('[data-payouts]').innerText(), '10');
+    assert.equal(await overview.locator('[data-net-transfers]').innerText(), '30');
     await movements.getByText('Для расчёта остатка денег нужен начальный остаток.', { exact: false }).waitFor();
     const picker = page.locator('.language-picker');
     await picker.locator('select').selectOption('en');
@@ -285,6 +290,7 @@ test('ledger movements remain separate from a future-only month-end snapshot', a
     try {
         await page.getByText('No balance has been recorded by the selected month.', { exact: true }).waitFor();
         assert.equal(await movements.getByText('Net cash movement', { exact: true }).count(), 1);
+        assert.equal(await overview.locator('[data-cash]').innerText(), 'Incomplete valuation');
         assert.equal(await rub.locator('[data-net-cash]').innerText(), '40');
     } finally {
         await picker.locator('select').selectOption('ru');

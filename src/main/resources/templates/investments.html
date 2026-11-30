@@ -7,6 +7,7 @@
     <link rel="stylesheet" th:href="@{/budget.css}">
     <script th:replace="~{period-picker :: script}"></script>
     <script defer th:src="@{/money.js}"></script>
+    <script defer th:src="@{/investment-overview.js}"></script>
 </head>
 <body>
 <header class="app-bar">
@@ -32,8 +33,17 @@
                        required th:value="${#numbers.formatInteger(period.year, 4)}">
             </label>
         </form>
+        <section aria-labelledby="ledger-overview-title">
+            <h2 id="ledger-overview-title" th:text="#{overview.portfolio-title}">Портфель по журналу операций</h2>
+            <nav class="investment-links" aria-label="Разделы портфеля" th:aria-label="#{overview.portfolio-sections}">
+                <a href="#portfolio-holdings" th:text="#{overview.holdings}">Позиции</a>
+                <a href="#investment-accounts" th:text="#{overview.account-transactions}">Операции по счетам</a>
+            </nav>
+            <p role="status" id="overview-status" th:attr="data-failure=#{overview.failed}" th:text="#{overview.loading-portfolio}">Загрузка оценки портфеля…</p>
+            <div id="ledger-overview" th:attr="data-url=@{/investments/{p}/overview(p=${period})}"></div>
+        </section>
         <section aria-labelledby="investment-period">
-            <h2 id="investment-period" th:text="${title}"></h2>
+            <h2 id="investment-period" th:text="#{overview.ruble-summary(${title})}"></h2>
             <dl class="summary monthly-figures">
                 <div><dt th:text="#{fx.closing-date(${title})}"></dt>
                     <dd id="portfolio-value" th:text="${portfolioValue == null ? #messages.msg('ui.incomplete-valuation') : @rubles.display(portfolioValue)}"></dd></div>
@@ -76,7 +86,7 @@
                    th:text="${nameError}"></p>
             </form>
         </section>
-        <section aria-label="Инвестиции и сбережения" th:aria-label="#{ui.investments-and-savings}">
+        <section id="investment-accounts" aria-label="Инвестиции и сбережения" th:aria-label="#{ui.investments-and-savings}">
             <p th:unless="${accounts.isEmpty()}" id="investment-income-help" class="hint investment-guidance" th:text="#{investments.income-help}">
                 Сложите зачисленные за месяц проценты, купоны и дивиденды. Реинвестированный купон
                 включайте в доход один раз. Исключите личные переводы и изменение цен.
