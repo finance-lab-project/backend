@@ -19,6 +19,7 @@
         <input id="password" name="password" type="password" required autocomplete="current-password">
         <button class="primary">Войти</button>
     </form>
+    <p><a th:href="@{/recover}">Восстановить доступ</a></p>
     <p th:if="${registrationEnabled}"><a th:href="@{/register}">Создать учётную запись</a></p>
 </main>
 <footer th:replace="~{footer :: site-footer}"></footer>

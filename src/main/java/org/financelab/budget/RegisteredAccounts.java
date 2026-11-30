@@ -18,7 +18,7 @@ import org.springframework.stereotype.Service;
 
 @Service
 class RegisteredAccounts {
-    static final String PRIVACY_NOTICE = "2026-11-28";
+    static final String PRIVACY_NOTICE = "2026-11-30";
     private final JdbcClient jdbc;
     private final SecureRandom random = new SecureRandom();
     private final PasswordEncoder passwords =
@@ -49,6 +49,24 @@ class RegisteredAccounts {
                         digest(code), PRIVACY_NOTICE)
                 .update();
         return inserted == 1 ? Optional.of(code) : Optional.empty();
+    }
+
+    Optional<String> recover(String code, String password) {
+        String previousHash = digest(code);
+        if (jdbc.sql("SELECT 1 FROM registered_account WHERE recovery_hash = ?")
+                .param(previousHash).query(Integer.class).optional().isEmpty()) {
+            return Optional.empty();
+        }
+        String replacement = newCode();
+        // Comparing and replacing the digest in one statement allows only one concurrent redemption.
+        int updated = jdbc.sql("""
+                UPDATE registered_account
+                   SET password_hash = ?, recovery_hash = ?, session_version = session_version + 1
+                 WHERE recovery_hash = ?
+                """)
+                .params(passwords.encode(password), digest(replacement), previousHash)
+                .update();
+        return updated == 1 ? Optional.of(replacement) : Optional.empty();
     }
 
     boolean current(Identity identity) {

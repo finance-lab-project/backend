@@ -60,6 +60,28 @@ class AccountController {
         return "register";
     }
 
+    @GetMapping("/recover")
+    String recovery() {
+        return "recover";
+    }
+
+    @PostMapping("/recover")
+    String recover(@RequestParam(defaultValue = "") String code,
+                   @RequestParam(defaultValue = "") String password, Model model) {
+        if (!RegisteredAccounts.validPassword(password)) {
+            model.addAttribute("accountError", "Пароль должен содержать от 12 символов и занимать не более 72 байт.");
+        } else {
+            String submittedCode = code.strip();
+            Optional<String> replacement = submittedCode.matches("[A-Za-z0-9_-]{43}")
+                    ? accounts.recover(submittedCode, password) : Optional.empty();
+            replacement.ifPresent(value -> model.addAttribute("recoveryCode", value));
+            if (replacement.isEmpty()) {
+                model.addAttribute("accountError", "Код восстановления недействителен или уже использован.");
+            }
+        }
+        return "recover";
+    }
+
     private void requireRegistration() {
         if (!registrationEnabled) {
             throw new ResponseStatusException(HttpStatus.NOT_FOUND);

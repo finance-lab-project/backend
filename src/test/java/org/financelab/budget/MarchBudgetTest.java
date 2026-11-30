@@ -296,8 +296,9 @@ class MarchBudgetTest {
             var browser = new Browser(app);
             var publicPolicy = browser.get("/privacy");
             assertThat(publicPolicy.status()).isEqualTo(200);
+            assertThat(publicPolicy.html().expectFirst("main time").text()).isEqualTo(RegisteredAccounts.PRIVACY_NOTICE);
             assertThat(publicPolicy.html().select("main h2").eachText()).containsExactly(
-                    "Регистрация и вход", "Данные бюджета", "Журналы приложения", "Аналитика");
+                    "Регистрация, вход и восстановление доступа", "Данные бюджета", "Журналы приложения", "Аналитика");
             assertThat(publicPolicy.html().select("form, script")).isEmpty();
             assertThat(publicPolicy.html().selectFirst("main").text()).contains(
                     "Yandex Cloud Object Storage",
@@ -421,7 +422,11 @@ class MarchBudgetTest {
         String pilotUsername = "synthetic-configured-pilot";
         String pilotPassword = "synthetic-pilot-password";
         String pilotOption = "--budget.pilot-username=" + pilotUsername;
+        String registrationOnlyNotice = "2026-11-28";
         try (var app = startPilot(pilotPassword, pilotOption)) {
+            app.getBean(RegisteredAccounts.class).register("existing-owner", "synthetic-existing-password").orElseThrow();
+            app.getBean(JdbcClient.class).sql("UPDATE registered_account SET privacy_notice = ? WHERE username = ?")
+                    .params(registrationOnlyNotice, "existing-owner").update();
             var pilot = new Browser(app);
             pilot.login(pilotUsername, pilotPassword);
             assertThat(pilot.save(pilot.get(EDIT).html(), Map.of("income", "12345")).status()).isEqualTo(302);
@@ -447,17 +452,20 @@ class MarchBudgetTest {
             var jdbc = app.getBean(JdbcClient.class);
             var stale = newcomer.post("/register", Map.of(
                     "username", username, "password", password,
-                    "privacyNotice", "superseded-notice", "_csrf", csrf(collision.html())));
+                    "privacyNotice", registrationOnlyNotice, "_csrf", csrf(collision.html())));
             assertThat(stale.html().expectFirst("main [role=alert]").text())
                     .contains("Подтвердите ознакомление");
             assertThat(jdbc.sql("SELECT COUNT(*) FROM registered_account WHERE username = ?")
                     .param(username).query(Integer.class).single()).isZero();
+            String currentNotice = stale.html().expectFirst("input[name=privacyNotice]").val();
             var created = newcomer.post("/register", Map.of(
                     "username", username, "password", password,
-                    "privacyNotice", RegisteredAccounts.PRIVACY_NOTICE, "_csrf", csrf(collision.html())));
+                    "privacyNotice", currentNotice, "_csrf", csrf(stale.html())));
             assertThat(created.html().expectFirst("#recovery-code").text()).matches("[A-Za-z0-9_-]{43}");
             assertThat(jdbc.sql("SELECT privacy_notice FROM registered_account WHERE username = ?")
                     .param(username).query(String.class).single()).isEqualTo(RegisteredAccounts.PRIVACY_NOTICE);
+            assertThat(jdbc.sql("SELECT privacy_notice FROM registered_account WHERE username = ?")
+                    .param("existing-owner").query(String.class).single()).isEqualTo(registrationOnlyNotice);
             newcomer.login(username, password);
             Document budget = newcomer.get(MARCH).html();
             assertThat(budget.expectFirst("#actual-income").text()).isEqualTo("0 ₽");

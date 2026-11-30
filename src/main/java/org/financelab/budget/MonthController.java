@@ -35,7 +35,8 @@ class MonthController {
     }
 
     @GetMapping("/privacy")
-    String privacy() {
+    String privacy(Model model) {
+        model.addAttribute("privacyVersion", RegisteredAccounts.PRIVACY_NOTICE);
         return "privacy";
     }
 
