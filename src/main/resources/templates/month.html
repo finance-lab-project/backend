@@ -84,18 +84,19 @@
             <section aria-labelledby="summary-heading">
                 <h2 id="summary-heading">Сохранённые итоги</h2>
                 <dl class="summary monthly-figures">
-                    <div><dt>Фактический доход</dt><dd id="actual-income" th:text="${@rubles.display(month.figures().income())}"></dd>
-                        <dd th:if="${editing}" class="monthly-editor"><label th:replace="~{actual-field :: field('income', 'Доход за месяц, ₽', false)}"></label></dd>
+                    <div><dt>Фактический доход</dt><dd id="actual-income" th:insert="~{currency-values :: budgetTotal(${currencyTotals.get('income')})}"></dd>
+                        <dd th:if="${editing}" class="monthly-editor"><label th:replace="~{actual-field :: field('income', 'Доход за месяц, ₽', false)}"></label><th:block th:replace="~{currency-values :: budgetFields('income', 'Фактический доход')}"></th:block></dd>
                     </div>
-                    <div><dt>Инвестиционные взносы</dt><dd id="actual-contributions" th:text="${@rubles.display(month.figures().contributions())}"></dd>
-                        <dd th:if="${editing}" class="monthly-editor"><label th:replace="~{actual-field :: field('contributions', 'Взносы за месяц, ₽', false)}"></label></dd>
+                    <div><dt>Инвестиционные взносы</dt><dd id="actual-contributions" th:insert="~{currency-values :: budgetTotal(${currencyTotals.get('contributions')})}"></dd>
+                        <dd th:if="${editing}" class="monthly-editor"><label th:replace="~{actual-field :: field('contributions', 'Взносы за месяц, ₽', false)}"></label><th:block th:replace="~{currency-values :: budgetFields('contributions', 'Инвестиционные взносы')}"></th:block></dd>
                     </div>
                 </dl>
                 <dl class="summary">
                     <div><dt>План расходов</dt><dd th:text="${@rubles.display(month.totalPlan())}"></dd></div>
-                    <div><dt>Расходы за месяц</dt><dd id="spending" th:text="${@rubles.display(month.totalSpending())}"></dd></div>
-                    <div><dt>Остаток месяца</dt><dd th:text="${@rubles.display(month.totalPlan().subtract(month.totalSpending()))}"></dd></div>
+                    <div><dt>Расходы за месяц</dt><dd id="spending" th:insert="~{currency-values :: budgetTotal(${currencyTotals.get('spending')})}"></dd></div>
+                    <div><dt>Остаток месяца</dt><dd th:text="${monthRemaining == null ? 'Неполный итог в ₽' : @rubles.display(monthRemaining)}"></dd></div>
                 </dl>
+                <a th:href="@{/exchange-rates(date=${valuationDate})}">Курсы валют</a>
             </section>
             <section th:unless="${month.categories().isEmpty()}" aria-labelledby="categories-heading">
                 <h2 id="categories-heading">Расходы по категориям</h2>
@@ -120,22 +121,27 @@
                         <td data-label="Потрачено">
                             <div class="actual-cell">
                                 <span th:if="${editing}" class="hint">Сохранено</span>
-                                <span class="actual" th:text="${@rubles.display(row.actual())}"></span>
+                                <span class="actual" th:insert="~{currency-values :: budgetTotal(${currencyTotals.get('amount-' + row.code())})}"></span>
                                 <div th:if="${editing}" class="editor">
                                     <input type="hidden" class="source-unit" th:name="|unit-${row.code()}|"
                                            th:value="${draft.get('unit-' + row.code()) == 'percent' ? 'percent' : 'amount'}">
                                     <label th:replace="~{actual-field :: field(${'amount-' + row.code()}, ${row.name() + ' за месяц, ₽'}, false)}"></label>
                                     <label th:replace="~{actual-field :: field(${'percent-' + row.code()}, ${row.name() + ', % от дохода для плана'}, ${month.planningIncome() == 0})}"></label>
                                 </div>
+                                <th:block th:if="${editing}">
+                                    <th:block th:replace="~{currency-values :: budgetFields(${'amount-' + row.code()}, ${row.name()})}"></th:block>
+                                </th:block>
                             </div>
                         </td>
-                        <td data-label="Остаток месяца" class="remainder" th:classappend="${row.remainder().signum() < 0} ? 'negative'"
-                            th:text="${@rubles.display(row.remainder())}"></td>
-                        <td data-label="Буфер на начало месяца" class="buffer" th:classappend="${row.buffer().signum() < 0} ? 'negative'"
-                            th:text="${@rubles.display(row.buffer())}"></td>
+                        <td data-label="Остаток месяца" class="remainder"
+                            th:classappend="${currencyRemaining.get(row.code())?.signum() < 0} ? 'negative'"
+                            th:text="${currencyRemaining.get(row.code()) == null ? 'Неполный итог в ₽' : @rubles.display(currencyRemaining.get(row.code()))}"></td>
+                        <td data-label="Буфер на начало месяца" class="buffer"
+                            th:classappend="${currencyBuffers.get(row.code())?.signum() < 0} ? 'negative'"
+                            th:text="${currencyBuffers.get(row.code()) == null ? 'Неполный итог в ₽' : @rubles.display(currencyBuffers.get(row.code()))}"></td>
                         <td data-label="Доступно с учётом буфера" class="available"
-                            th:classappend="${row.available().signum() < 0} ? 'negative'"
-                            th:text="${@rubles.display(row.available())}"></td>
+                            th:classappend="${currencyAvailable.get(row.code())?.signum() < 0} ? 'negative'"
+                            th:text="${currencyAvailable.get(row.code()) == null ? 'Неполный итог в ₽' : @rubles.display(currencyAvailable.get(row.code()))}"></td>
                     </tr>
                     </tbody>
                 </table>
@@ -146,8 +152,8 @@
             <dl th:if="${cash != null}" class="summary">
                 <div><dt>Дата сверки</dt><dd id="cash-reference-date" th:text="${cash.date()}"></dd></div>
                 <div><dt>Остаток на дату сверки</dt><dd id="cash-reference-balance" th:text="${@rubles.display(cash.cardBalance())}"></dd></div>
-                <div><dt>Нераспределённый начальный остаток</dt><dd id="cash-opening" th:text="${@rubles.display(cash.opening())}"></dd></div>
-                <div><dt>Остаток с учётом записей по выбранный месяц</dt><dd id="cash-balance" th:text="${@rubles.display(cash.balance())}"></dd></div>
+                <div><dt>Нераспределённый начальный остаток</dt><dd id="cash-opening" th:text="${cash.opening() == null ? 'Неполный итог в ₽ · нет курса' : @rubles.display(cash.opening())}"></dd></div>
+                <div><dt>Остаток с учётом записей по выбранный месяц</dt><dd id="cash-balance" th:text="${cash.balance() == null ? 'Неполный итог в ₽ · нет курса' : @rubles.display(cash.balance())}"></dd></div>
             </dl>
             <form th:if="${reconciliationMax}" id="cash-reconciliation-form" method="post"
                   th:action="@{/months/{p}/reconcile(p=${period})}">

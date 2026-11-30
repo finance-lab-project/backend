@@ -46,6 +46,8 @@ async function checkPlan(page, capped) {
     });
     await checkText(actual.locator('dt'), 'Инвестиционные взносы');
     await checkText(actual.locator('#actual-contributions'), '10 000 ₽');
+    const savedContributions = page.locator('#summary-heading + dl #actual-contributions');
+    assert.equal(await savedContributions.textContent(), '10\u00a0000\u00a0₽');
     if (capped) {
         await checkText(summary.locator('#plan-target'), '40 000 ₽');
         await checkText(page.locator('#investment-shortfall'),

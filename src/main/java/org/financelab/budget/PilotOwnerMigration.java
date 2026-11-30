@@ -10,7 +10,7 @@ final class PilotOwnerMigration {
             "category_month", "category_month_inherited_plan", "month_actuals", "month_figure_recording",
             "planning_settings", "planning_category", "planning_category_rollover_copy", "category_plan_inception",
             "planning_automatic_category_rate", "investment_account",
-            "fire_goal", "cash_reconciliation", "cash_movement");
+            "fire_goal", "cash_reconciliation", "cash_movement", "cash_unpriced_movement", "budget_actual_fx");
 
     private PilotOwnerMigration() {}
 

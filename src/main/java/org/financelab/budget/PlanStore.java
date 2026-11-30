@@ -1,7 +1,9 @@
 package org.financelab.budget;
 
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.math.BigInteger;
+import java.math.RoundingMode;
 import java.nio.charset.StandardCharsets;
 import java.time.YearMonth;
 import java.util.HashMap;
@@ -22,10 +24,12 @@ class PlanStore {
     private enum Write { ROLLOVER, HISTORY, SETTINGS }
 
     private final JdbcClient jdbc;
+    private final CurrencyBalances currencies;
     private final String saveSettingsSql;
 
-    PlanStore(JdbcClient jdbc) throws IOException {
+    PlanStore(JdbcClient jdbc, CurrencyBalances currencies) throws IOException {
         this.jdbc = jdbc;
+        this.currencies = currencies;
         saveSettingsSql = new ClassPathResource("sql/queries/save-settings.sql").getContentAsString(StandardCharsets.UTF_8);
     }
 
@@ -136,20 +140,29 @@ class PlanStore {
     private PlanDraft withHistoricalAverages(String owner, YearMonth january, PlanDraft saved) {
         if (saved.rows().isEmpty()) return saved;
 
+        YearMonth first = january.minusYears(1);
+        YearMonth last = january.minusMonths(1);
+        var originals = currencies.budgetRange(owner, first, last).values();
         Map<String, BigInteger> totals = new HashMap<>();
         // Explicit zero expenses count as history and have a positive revision.
         jdbc.sql("""
                 SELECT category, actual FROM category_month
                  WHERE owner = ? AND period >= ? AND period < ? AND (actual <> 0 OR revision > 0)
-                """).params(owner, january.minusYears(1).toString(), january.toString())
+                """).params(owner, first.toString(), january.toString())
                 .query(rs -> {
                     totals.merge(rs.getString("category"), BigInteger.valueOf(rs.getLong("actual")), BigInteger::add);
                 });
         List<PlanDraft.Row> rows = saved.rows().stream().map(row -> {
-            BigInteger total = totals.get(row.code());
-            if (!"essential".equals(row.group()) || total == null) return row;
-            BigInteger monthly = new Fraction(total, BigInteger.valueOf(12)).rounded().max(BigInteger.ZERO);
-            return row.withValue("amount", monthly.toString());
+            if (!"essential".equals(row.group())) return row;
+            String key = "amount-" + row.code();
+            var parts = originals.stream().flatMap(fields -> fields.getOrDefault(key, List.of()).stream()).toList();
+            var base = totals.get(row.code());
+            if (base == null && parts.isEmpty()) return row;
+            var total = currencies.budgetTotal(last, base, parts).total();
+            if (total == null) return row;
+            var monthly = total.divide(BigDecimal.valueOf(12), 0, RoundingMode.HALF_UP).max(BigDecimal.ZERO);
+            if (monthly.compareTo(BigDecimal.valueOf(Long.MAX_VALUE)) > 0) return row;
+            return row.withValue("amount", monthly.toPlainString());
         }).toList();
         return new PlanDraft(saved.income(), saved.targetUnit(), saved.targetValue(), rows);
     }

@@ -264,3 +264,24 @@ CREATE TABLE IF NOT EXISTS registered_account (
     session_version INTEGER NOT NULL DEFAULT 0,
     privacy_notice TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS budget_actual_fx (
+    owner TEXT NOT NULL,
+    period TEXT NOT NULL,
+    field TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    amount TEXT NOT NULL,
+    rate TEXT,
+    effective_date TEXT,
+    source TEXT,
+    PRIMARY KEY (owner, period, field, currency)
+);
+
+CREATE TABLE IF NOT EXISTS cash_unpriced_movement (
+    owner TEXT NOT NULL,
+    period TEXT NOT NULL,
+    effective_date TEXT NOT NULL,
+    currency TEXT NOT NULL,
+    amount TEXT NOT NULL
+) STRICT;
+CREATE INDEX IF NOT EXISTS cash_unpriced_lookup ON cash_unpriced_movement (owner, period, effective_date);

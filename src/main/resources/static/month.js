@@ -101,11 +101,29 @@ function initMonthForm() {
 
     function updateShares() {
         if (shares.length === 0) return;
-        const income = wholeRubles(form.elements.income.value);
+        const income = convertedField("income");
         for (const output of shares) {
-            const amount = wholeRubles(form.elements[output.dataset.historyShare].value);
-            output.value = income && Number.isFinite(amount) ? historyPercent.format(amount / income) : "—";
+            const amount = convertedField(output.dataset.historyShare);
+            output.value = income && Number.isFinite(income) && Number.isFinite(amount)
+                ? historyPercent.format(amount / income) : "—";
         }
+    }
+
+    function convertedField(key) {
+        let rubles = wholeRubles(form.elements[key].value);
+        for (const currency of ["RUB", "USD", "EUR"]) {
+            const input = form.elements[key + "-" + currency];
+            if (!input || !input.value.trim()) continue;
+            const raw = input.value.trim().replace("−", "-").replace(",", ".");
+            if (!/^-?\d+(?:\.\d{1,2})?$/.test(raw)) return NaN;
+            const amount = Number(raw);
+            if (amount === 0) continue;
+            const unchanged = input.dataset.saved && Number(input.dataset.saved) === amount;
+            const rate = unchanged ? input.dataset.savedRate : input.dataset.rate;
+            if (!rate) return NaN;
+            rubles += amount * Number(rate);
+        }
+        return Math.sign(rubles) * Math.round(Math.abs(rubles) * 100) / 100;
     }
 
     async function save(target) {

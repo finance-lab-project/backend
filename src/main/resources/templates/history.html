@@ -64,10 +64,18 @@
                 <section class="plan-row" aria-labelledby="history-income">
                     <h2 id="history-income">Доходы</h2>
                     <label th:replace="~{actual-field :: field('income', 'Фактический доход, ₽', false)}"></label>
+                    <th:block th:replace="~{currency-values :: budgetFields('income', 'Фактический доход')}"></th:block>
+                    <small th:if="${foreign.containsKey('income')}" class="hint saved-value">Сохранено
+                        <span th:insert="~{currency-values :: budgetTotal(${historyTotals['income']})}"></span>
+                    </small>
                 </section>
                 <section class="plan-row" aria-labelledby="history-investments">
                     <h2 id="history-investments">Инвестиции</h2>
                     <label th:replace="~{actual-field :: field('contributions', 'Фактические взносы, ₽', false)}"></label>
+                    <th:block th:replace="~{currency-values :: budgetFields('contributions', 'Фактические взносы')}"></th:block>
+                    <small th:if="${foreign.containsKey('contributions')}" class="hint saved-value">Сохранено
+                        <span th:insert="~{currency-values :: budgetTotal(${historyTotals['contributions']})}"></span>
+                    </small>
                 </section>
             </div>
             <p class="notice history-note">Проценты рассчитаны от фактического дохода. При нулевом доходе показан прочерк.</p>
@@ -94,17 +102,17 @@
                             </div>
                         </td>
                         <td data-label="План, %">
-                            <output class="history-share" th:attr="data-history-share=${planKey}" th:text="${history.percent(row.plan())}">—</output>
+                            <output class="history-share" th:attr="data-history-share=${planKey}" th:text="${historyShares.get(planKey)}">—</output>
                         </td>
                         <td data-label="Факт, ₽">
                             <div class="history-amount">
                                 <label th:replace="~{actual-field :: field(${actualKey}, ${row.name() + ', факт, ₽'}, false)}"></label>
-                                <small th:if="${row.recorded()}" class="hint saved-value"
-                                       th:text="|Сохранено ${@rubles.display(row.actual())}|"></small>
+                                <th:block th:replace="~{currency-values :: budgetFields(${actualKey}, ${row.name()})}"></th:block>
+                                <small th:if="${row.recorded()}" class="hint saved-value">Сохранено <span th:insert="~{currency-values :: budgetTotal(${historyTotals.get(actualKey)})}"></span></small>
                             </div>
                         </td>
                         <td data-label="Факт, %">
-                            <output class="history-share" th:attr="data-history-share=${actualKey}" th:text="${history.percent(row.actual())}">—</output>
+                            <output class="history-share" th:attr="data-history-share=${actualKey}" th:text="${historyShares.get(actualKey)}">—</output>
                         </td>
                     </tr>
                     </tbody>
