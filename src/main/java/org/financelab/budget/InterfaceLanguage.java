@@ -33,7 +33,7 @@ class InterfaceLanguage {
     private static final String COOKIE = "budget-language";
     private static final String MONTH = "[0-9]{4}-(?:0[1-9]|1[0-2])";
     private static final Pattern SCREEN_PATH = Pattern.compile(
-            "/(?:login|register|recover|privacy|demo|settings|fire|years(?:/[0-9]{1,4})?|"
+            "/(?:login|register|recover|privacy|demo|profile|settings|fire|years(?:/[0-9]{1,4})?|"
                     + "(?:months|history)(?:/" + MONTH + ")?|"
                     + "investments(?:/" + MONTH + "(?:/accounts/[1-9][0-9]*/ledger)?)?)?");
     private static final String MONTH_PARAM = "month=(?:0?[1-9]|1[0-2])";

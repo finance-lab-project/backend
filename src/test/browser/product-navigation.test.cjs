@@ -17,6 +17,7 @@ async function tabThroughHeader(page) {
     for (const control of [
         page.getByRole('combobox', { name: 'Язык интерфейса' }),
         page.getByRole('button', { name: 'Применить' }),
+        page.getByRole('link', { name: 'Профиль' }),
         page.getByRole('button', { name: 'Выйти' }),
     ]) {
         await page.keyboard.press('Tab');

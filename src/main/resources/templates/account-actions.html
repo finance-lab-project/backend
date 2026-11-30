@@ -1,0 +1,6 @@
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="controls(profilePage)" class="actions">
+    <a th:unless="${profilePage}" class="button text-button" th:href="@{/profile}" th:text="#{profile.title}">Профиль</a>
+    <form th:action="@{/logout}" method="post">
+        <button class="text-button" type="submit" th:text="#{ui.sign-out}">Выйти</button>
+    </form>
+</div>

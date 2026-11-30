@@ -17,7 +17,7 @@
 <header class="app-bar">
     <span class="brand">Finance Lab</span>
     <form th:replace="~{language :: picker(@{/settings})}"></form>
-    <form th:action="@{/logout}" method="post"><button class="text-button" th:text="#{ui.sign-out}">Выйти</button></form>
+    <div th:replace="~{account-actions :: controls(false)}"></div>
 </header>
 <div class="layout">
     <aside>
