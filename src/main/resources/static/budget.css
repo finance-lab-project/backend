@@ -53,7 +53,7 @@ section { margin-top: 1.6rem; }
 #year-categories th, #year-categories td { overflow-wrap: anywhere; }
 #year-categories .hint { display: block; }
 .report-period { margin-bottom: .75rem; }
-.report-month { color: var(--accent); text-transform: capitalize; }
+.report-month { display: inline-flex; align-items: center; min-width: 24px; min-height: 44px; color: var(--accent); text-transform: capitalize; }
 .summary div, table, .login { border: 1px solid var(--line); border-radius: 1rem; background: white; }
 .summary div { padding: 1rem 1.2rem; }
 dt, .hint { color: var(--muted); }
@@ -115,7 +115,6 @@ input[aria-invalid="true"] { border-color: var(--error); }
     tbody th, td { padding: 0; }
     td { display: flex; justify-content: space-between; gap: .6rem; overflow-wrap: anywhere; }
     td::before { content: attr(data-label); color: var(--muted); text-align: left; }
-    .report-month { display: inline-flex; align-items: center; min-height: 44px; }
     .actual-cell { min-width: 0; }
     .editor { max-width: 100%; }
     .login { margin: 2rem 1rem; }
@@ -180,3 +179,10 @@ input[aria-invalid="true"] { border-color: var(--error); }
 .investment-links a { display: inline-flex; align-items: center; min-height: 44px; color: var(--accent); }
 #investment-ledger, #ledger-overview { overflow-wrap: anywhere; }
 #ledger-overview .summary { margin-block: .5rem 1rem; }
+
+
+.login p > a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 44px;
+}

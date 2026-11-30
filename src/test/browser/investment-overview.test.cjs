@@ -190,3 +190,32 @@ test('portfolio combines two accounts and drill-down scopes totals and transacti
     const withdrawal = transactions.filter({ hasText: 'Вывод' });
     assert.equal(await withdrawal.locator('[data-cash-change]').innerText(), '-1000 RUB');
 });
+
+test('loading the portfolio overview keeps the monthly figures and accounts in place', async t => {
+    for (const mobile of [true, false]) {
+        const page = await demoPage(t, mobile);
+        await signIn(page);
+        let release;
+        const held = new Promise(resolve => { release = resolve; });
+        await page.route('**/investments/2027-03/overview', async route => {
+            await held;
+            const rows = Array.from({ length: 20 }, (_, i) => '<li>Holding ' + (i + 1) + '</li>').join('');
+            await route.fulfill({ contentType: 'text/html', body: '<ul data-test-holdings>' + rows + '</ul>' });
+        });
+        const requested = page.waitForRequest(request => request.url().endsWith('/investments/2027-03/overview'));
+        await page.goto('/investments/2027-03', { waitUntil: 'domcontentloaded' });
+        await requested;
+        const positions = () => page.locator('#investment-period, #investment-accounts')
+            .evaluateAll(elements => elements.map(element => element.getBoundingClientRect().top + window.scrollY));
+        try {
+            const before = await positions();
+            assert.equal(before.length, 2);
+            await page.locator('a[href="#ledger-overview-title"]').waitFor();
+            release();
+            await page.locator('#ledger-overview [data-test-holdings]').waitFor();
+            assert.deepEqual(await positions(), before);
+        } finally {
+            release();
+        }
+    }
+});

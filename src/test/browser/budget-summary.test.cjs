@@ -40,8 +40,23 @@ for (const mobile of [false, true]) {
         }
         assert.ok(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth));
 
-        assert.equal(await page.locator('#average-period').innerText(), 'Март 2026 — Февраль 2027');
+        const sectionJump = page.locator('#year-report a[href="#months-heading"]');
         const months = page.locator('#average-months a');
+        const reportMonths = page.locator('#year-months a[href^="/months/"]');
+        assert.equal(await sectionJump.count(), 1, 'Year Summary has a jump to the months section');
+        for (const [label, targets] of [
+            ['section jump', sectionJump], ['average month links', months], ['report month links', reportMonths],
+        ]) {
+            const links = await targets.all();
+            assert.ok(links.length, 'Year Summary has ' + label);
+            for (const link of links) {
+                const target = await link.boundingBox();
+                assert.ok(target && target.width >= 24 && target.height >= 44,
+                    'Year Summary link has a usable pointer target: ' + await link.getAttribute('href'));
+            }
+        }
+
+        assert.equal(await page.locator('#average-period').innerText(), 'Март 2026 — Февраль 2027');
         assert.deepEqual(await months.evaluateAll(links => links.map(link => link.pathname)), [
             ...Array.from({ length: 10 }, (_, i) => '/months/2026-' + String(i + 3).padStart(2, '0')),
             '/months/2027-01', '/months/2027-02',
@@ -49,7 +64,7 @@ for (const mobile of [false, true]) {
         await Promise.all([page.waitForURL('**/months/2026-03'), months.first().click()]);
         await page.goBack();
 
-        await page.locator('a[href="#months-heading"]').click();
+        await sectionJump.click();
         const march = page.locator('#year-months a[href="/months/2027-03"]');
         await Promise.all([page.waitForURL('**/months/2027-03'), march.click()]);
         assert.ok(await page.locator('#month-form').isVisible());

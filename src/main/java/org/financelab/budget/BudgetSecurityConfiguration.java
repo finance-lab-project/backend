@@ -51,7 +51,8 @@ class BudgetSecurityConfiguration {
     @Bean
     SecurityFilterChain budgetAccess(HttpSecurity http, RegisteredAccounts accounts) throws Exception {
         return http.authorizeHttpRequests(access -> access
-                        .requestMatchers("/budget.css", "/month.js", "/error", "/privacy", "/register", "/recover").permitAll()
+                        .requestMatchers("/budget.css", "/month.js", "/error", "/privacy", "/register", "/recover",
+                                "/favicon.svg", "/robots.txt").permitAll()
                         .requestMatchers(HttpMethod.POST, "/language").permitAll()
                         .requestMatchers(HttpMethod.GET, "/", "/demo").permitAll()
                         .requestMatchers(HttpMethod.HEAD, "/", "/demo").permitAll()

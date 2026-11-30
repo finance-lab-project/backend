@@ -4,6 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <title th:text="#{ui.investments-finance-lab}">Инвестиции · Finance Lab</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
     <link rel="stylesheet" th:href="@{/budget.css}">
     <script th:replace="~{period-picker :: script}"></script>
     <script defer th:src="@{/money.js}"></script>
@@ -33,15 +34,11 @@
                        required th:value="${#numbers.formatInteger(period.year, 4)}">
             </label>
         </form>
-        <section aria-labelledby="ledger-overview-title">
-            <h2 id="ledger-overview-title" th:text="#{overview.portfolio-title}">Портфель по журналу операций</h2>
-            <nav class="investment-links" aria-label="Разделы портфеля" th:aria-label="#{overview.portfolio-sections}">
-                <a href="#portfolio-holdings" th:text="#{overview.holdings}">Позиции</a>
-                <a href="#investment-accounts" th:text="#{overview.account-transactions}">Операции по счетам</a>
-            </nav>
-            <p role="status" id="overview-status" th:attr="data-failure=#{overview.failed}" th:text="#{overview.loading-portfolio}">Загрузка оценки портфеля…</p>
-            <div id="ledger-overview" th:attr="data-url=@{/investments/{p}/overview(p=${period})}"></div>
-        </section>
+        <nav class="investment-links" aria-label="Разделы портфеля" th:aria-label="#{overview.portfolio-sections}">
+            <a href="#ledger-overview-title" th:text="#{overview.portfolio-title}">Портфель по журналу операций</a>
+            <a href="#portfolio-holdings" th:text="#{overview.holdings}">Позиции</a>
+            <a href="#investment-accounts" th:text="#{overview.account-transactions}">Операции по счетам</a>
+        </nav>
         <section aria-labelledby="investment-period">
             <h2 id="investment-period" th:text="#{overview.ruble-summary(${title})}"></h2>
             <dl class="summary monthly-figures">
@@ -138,6 +135,11 @@
                 </fieldset>
             </form>
             <p th:if="${accounts.isEmpty()}" class="hint" th:text="#{ui.add-an-account-to-record}">Добавьте счёт, чтобы записать его стоимость и зачисленный доход.</p>
+        </section>
+        <section aria-labelledby="ledger-overview-title">
+            <h2 id="ledger-overview-title" th:text="#{overview.portfolio-title}">Портфель по журналу операций</h2>
+            <p role="status" id="overview-status" th:attr="data-failure=#{overview.failed}" th:text="#{overview.loading-portfolio}">Загрузка оценки портфеля…</p>
+            <div id="ledger-overview" th:attr="data-url=@{/investments/{p}/overview(p=${period})}"></div>
         </section>
     </main>
 </div>
