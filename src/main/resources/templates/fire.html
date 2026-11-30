@@ -38,6 +38,10 @@
                     <div th:if="${remaining != null}"><dt>Осталось накопить</dt>
                         <dd id="capital-remaining" th:text="${@rubles.display(remaining)}"></dd></div>
                 </dl>
+                <p th:each="account : ${openingValuations}" class="hint">
+                    <span th:text="|${account.name()} · начальная позиция|"></span>
+                    <time th:datetime="${account.openingDate()}" th:text="${account.openingDate()}"></time>
+                </p>
                 <p th:if="${emptySelection}" class="hint" id="fire-empty-selection">Выберите счета для расчёта капитала.</p>
                 <p th:unless="${missingAccounts.isEmpty()}" class="hint" id="fire-missing-balances">
                     <span th:text="${observationMonth == null ? 'Нет записей по счетам:' :
@@ -66,7 +70,7 @@
                 </dl>
                 <p th:if="${incomeAverage == null}" class="hint" id="income-empty">Нет завершённых месяцев с полными данными по выбранным счетам.</p>
                 <div id="income-gaps" th:if="${incomeGaps != null and !incomeGaps.isEmpty()}">
-                    <p>Период неполный. Нет данных о доходе по счетам:</p>
+                    <p>Период неполный. Нет полных данных о доходе по счетам:</p>
                     <ul>
                         <li th:each="gap : ${incomeGaps}">
                             <a th:href="@{/investments/{p}(p=${gap.month()})}" th:text="${gap.title()}"></a>

@@ -21,6 +21,25 @@
         <a th:href="@{/investments/{p}(p=${period})}">К счетам</a>
         <h1 th:text="|Операции · ${accountName}|"></h1>
         <p th:if="${error}" class="error" role="alert" th:text="${error}"></p>
+        <section aria-labelledby="opening-position">
+            <h2 id="opening-position">Начальная позиция</h2>
+            <p class="hint">Укажите стоимость счёта на конец дня, с которого начинается неполная история.
+                Для дохода по операциям учитываются выплаты после этой даты. Сохранённые месячные записи имеют приоритет.</p>
+            <p th:if="${openingError}" class="error" role="alert" th:text="${openingError}"></p>
+            <form id="opening-form" th:action="@{${ledgerPath + '/opening'}}" method="post">
+                <div class="field-grid">
+                    <label>Дата позиции
+                        <input type="date" name="openingDate" required
+                               th:value="${openingDraft != null ? openingDraft.get('openingDate') : (opening == null ? '' : opening.date())}">
+                    </label>
+                    <label>Стоимость, ₽
+                        <input type="text" inputmode="numeric" name="openingValue" required
+                               th:value="${openingDraft != null ? openingDraft.get('openingValue') : (opening == null ? '' : @rubles.number(opening.value()))}">
+                    </label>
+                </div>
+                <button class="secondary" type="submit">Сохранить позицию</button>
+            </form>
+        </section>
         <section aria-labelledby="add-transaction">
             <h2 id="add-transaction">Добавить операцию</h2>
             <form th:replace="~{investment-transaction-form :: editor(

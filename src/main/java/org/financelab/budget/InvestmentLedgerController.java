@@ -83,6 +83,29 @@ class InvestmentLedgerController {
         return "redirect:" + path;
     }
 
+    @PostMapping("/opening")
+    String saveOpening(Principal principal, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
+                       @PathVariable long accountId, @RequestParam Map<String, String> fields,
+                       Model model, HttpServletResponse response) {
+        String owner = PilotIdentity.ownerId(principal);
+        String path = path(month, accountId);
+        ledger.accountName(owner, accountId).orElseThrow(InvestmentLedgerController::notFound);
+        InvestmentLedger.Opening opening;
+        try {
+            long value = Rubles.parse(fields.get("openingValue"));
+            if (value < 0) throw new IllegalArgumentException("Укажите неотрицательную стоимость.");
+            opening = new InvestmentLedger.Opening(parseDate(field(fields, "openingDate"),
+                    "Укажите дату начальной позиции."), value);
+        } catch (IllegalArgumentException invalid) {
+            model.addAttribute("openingError", invalid.getMessage());
+            model.addAttribute("openingDraft", fields);
+            response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
+            return view(owner, month, accountId, model);
+        }
+        if (!ledger.saveOpening(owner, accountId, opening)) throw notFound();
+        return "redirect:" + path + "#opening-position";
+    }
+
     private String view(String owner, YearMonth month, long accountId, Model model) {
         String path = path(month, accountId);
         var name = ledger.accountName(owner, accountId).orElseThrow(InvestmentLedgerController::notFound);
@@ -96,6 +119,7 @@ class InvestmentLedgerController {
         model.addAttribute("ledgerPath", path);
         model.addAttribute("types", Type.values());
         model.addAttribute("entries", entries);
+        model.addAttribute("opening", ledger.opening(owner, accountId).orElse(null));
         model.addAttribute("newFields", draftId == null && model.containsAttribute("draft")
                 ? model.getAttribute("draft") : Map.of("currency", "RUB"));
         return "investment-ledger";
@@ -110,13 +134,7 @@ class InvestmentLedgerController {
 
     private static Entry parse(long id, Map<String, String> fields) {
         String date = field(fields, "date");
-        try {
-            if (!date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}") || LocalDate.parse(date).getYear() < 1) {
-                throw new DateTimeParseException("", date, 0);
-            }
-        } catch (DateTimeParseException invalid) {
-            throw new IllegalArgumentException("Укажите дату операции.");
-        }
+        parseDate(date, "Укажите дату операции.");
         Type type;
         try {
             type = Type.valueOf(field(fields, "type"));
@@ -137,6 +155,18 @@ class InvestmentLedgerController {
                 decimal(fields, "unitPrice", "Цена за единицу", type.trade(), type.trade()),
                 decimal(fields, "amount", "Сумма", !type.trade(), !type.trade()), currency,
                 decimal(fields, "fee", "Комиссия", false, true));
+    }
+
+    private static LocalDate parseDate(String date, String error) {
+        if (date.matches("[0-9]{4}-[0-9]{2}-[0-9]{2}")) {
+            try {
+                LocalDate parsed = LocalDate.parse(date);
+                if (parsed.getYear() > 0) return parsed;
+            } catch (DateTimeParseException invalid) {
+                throw new IllegalArgumentException(error);
+            }
+        }
+        throw new IllegalArgumentException(error);
     }
 
     private static String field(Map<String, String> fields, String key) {

@@ -114,14 +114,15 @@ class InvestmentController {
         model.addAttribute("accounts", accounts);
         model.addAttribute("accountKinds", AccountKind.values());
         model.addAttribute("previousTitle", BudgetPeriod.title(month.minusMonths(1)));
-        boolean complete = !accounts.isEmpty() && accounts.stream().allMatch(account -> account.figures() != null);
+        boolean complete = !accounts.isEmpty() && accounts.stream().allMatch(account -> account.value() != null);
         boolean previousComplete = !accounts.isEmpty() && accounts.stream().allMatch(account -> account.previousValue() != null);
-        BigInteger value = complete ? total(accounts, account -> account.figures().closingValue()) : null;
+        BigInteger value = complete ? total(accounts, AccountMonth::value) : null;
         BigInteger previous = previousComplete ? total(accounts, AccountMonth::previousValue) : null;
         model.addAttribute("portfolioValue", value);
         model.addAttribute("previousValue", previous);
         model.addAttribute("valueChange", complete && previousComplete ? value.subtract(previous) : null);
-        model.addAttribute("portfolioIncome", complete ? total(accounts, account -> account.figures().creditedIncome()) : null);
+        model.addAttribute("portfolioIncome", !accounts.isEmpty() && accounts.stream().allMatch(account -> account.income() != null)
+                ? accounts.stream().map(AccountMonth::income).reduce(BigInteger.ZERO, BigInteger::add) : null);
         model.addAttribute("contributions", budget.savedFigures(owner, month)
                 .filter(MonthBudget.Figures::contributionsRecorded)
                 .map(MonthBudget.Figures::contributions).orElse(null));

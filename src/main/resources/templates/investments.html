@@ -73,6 +73,7 @@
                 включайте в доход один раз. Исключите личные переводы и изменение цен.
                 Стоимость счёта укажите как в отчёте, даже если купон уже учтён в ней.
                 Если зачислений не было, введите 0.
+                Пока месячная запись отсутствует, учитываются рублёвые выплаты из операций по счёту.
             </p>
             <form th:each="account : ${accounts}" class="investment-account" th:id="|account-${account.id()}|"
                   th:action="@{/investments/{p}/accounts/{id}(p=${period},id=${account.id()})}" method="post"
@@ -83,6 +84,10 @@
                     <legend th:text="${account.name()}"></legend>
                     <p class="hint" th:text="${account.kind().label()}"></p>
                     <p th:if="${figures == null}" class="hint">Нет записи за этот месяц.</p>
+                    <p th:if="${figures == null and account.income() != null}" class="hint" data-ledger-income
+                       th:text="|Доход по операциям · ${@rubles.display(account.income())}|"></p>
+                    <p th:if="${figures == null and account.value() != null}" class="hint"
+                       th:text="|Начальная позиция · ${account.openingDate()} · ${@rubles.display(account.value())}|"></p>
                     <p th:if="${savedAccount == account.id()}" class="notice" role="status">Данные сохранены.</p>
                     <div class="field-grid">
                         <label><span th:text="${account.kind().name() == 'INVESTMENT' ? 'Стоимость на конец месяца, ₽' : 'Остаток на конец месяца, ₽'}"></span>

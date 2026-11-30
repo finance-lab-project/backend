@@ -14,10 +14,11 @@ async function demoPage(t, mobile = false) {
     return context.newPage();
 }
 
-async function signIn(page) {
+async function signIn(page, owner = 'owner-a') {
     await page.goto('/months/2027-03');
-    await page.locator('#username').fill('owner-a');
-    await page.locator('#password').fill(process.env.BUDGET_OWNER_A_PASSWORD);
+    await page.locator('#username').fill(owner);
+    await page.locator('#password').fill(owner === 'owner-b'
+        ? process.env.BUDGET_OWNER_B_PASSWORD : process.env.BUDGET_OWNER_A_PASSWORD);
     await Promise.all([
         page.waitForURL('**/months/2027-03*'),
         page.locator('button[type=submit], form button.primary').first().click(),

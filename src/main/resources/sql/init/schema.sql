@@ -227,3 +227,19 @@ CREATE TABLE IF NOT EXISTS investment_transaction (
 
 CREATE INDEX IF NOT EXISTS investment_transaction_account_date
     ON investment_transaction (account_id, operation_date DESC, id DESC);
+
+CREATE TABLE IF NOT EXISTS investment_opening (
+    account_id INTEGER PRIMARY KEY REFERENCES investment_account(id),
+    position_date TEXT NOT NULL,
+    value INTEGER NOT NULL CHECK (value >= 0)
+) STRICT;
+
+CREATE VIEW IF NOT EXISTS investment_valuation AS
+SELECT account_id, period, closing_value, NULL AS opening_date FROM investment_month
+UNION ALL
+SELECT o.account_id, substr(o.position_date, 1, 7), o.value, o.position_date
+  FROM investment_opening o
+ WHERE NOT EXISTS (
+    SELECT 1 FROM investment_month m
+     WHERE m.account_id = o.account_id AND m.period = substr(o.position_date, 1, 7)
+ );

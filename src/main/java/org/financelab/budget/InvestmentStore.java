@@ -1,5 +1,6 @@
 package org.financelab.budget;
 
+import java.math.BigInteger;
 import java.time.YearMonth;
 import java.util.List;
 import org.jspecify.annotations.Nullable;
@@ -26,22 +27,27 @@ class InvestmentStore {
     }
 
     record Figures(long closingValue, long creditedIncome) {}
-    record AccountMonth(long id, String name, AccountKind kind, @Nullable Figures figures, @Nullable Long previousValue) {}
+    record AccountMonth(long id, String name, AccountKind kind, @Nullable Figures figures, @Nullable Long previousValue,
+                        @Nullable Long value, @Nullable BigInteger income, @Nullable String openingDate) {}
 
     private final JdbcClient jdbc;
+    private final InvestmentLedger ledger;
 
-    InvestmentStore(JdbcClient jdbc) {
+    InvestmentStore(JdbcClient jdbc, InvestmentLedger ledger) {
         this.jdbc = jdbc;
+        this.ledger = ledger;
     }
 
     List<AccountMonth> read(String owner, YearMonth month) {
+        var income = ledger.income(owner, month, month);
         return jdbc.sql("""
                 SELECT a.id, a.name, k.kind, m.period, m.closing_value, m.credited_income,
-                       prior.closing_value AS previous_value
-                  FROM investment_account a
+                       prior.closing_value AS previous_value, v.closing_value AS account_value, v.opening_date
+                  FROM investment_account a CROSS JOIN (SELECT ? AS period) mth
                   LEFT JOIN savings_product k ON k.account_id = a.id
-                  LEFT JOIN investment_month m ON m.account_id = a.id AND m.period = ?
-                  LEFT JOIN investment_month prior ON prior.account_id = a.id AND prior.period = ?
+                  LEFT JOIN investment_month m ON m.account_id = a.id AND m.period = mth.period
+                  LEFT JOIN investment_valuation v ON v.account_id = a.id AND v.period = mth.period
+                  LEFT JOIN investment_valuation prior ON prior.account_id = a.id AND prior.period = ?
                  WHERE a.owner = ?
                  ORDER BY a.id
                 """).params(month.toString(), month.minusMonths(1).toString(), owner)
@@ -49,7 +55,10 @@ class InvestmentStore {
                         rs.getString("kind") == null ? AccountKind.INVESTMENT : AccountKind.valueOf(rs.getString("kind")),
                         rs.getString("period") == null ? null
                                 : new Figures(rs.getLong("closing_value"), rs.getLong("credited_income")),
-                        rs.getObject("previous_value") == null ? null : rs.getLong("previous_value")))
+                        rs.getObject("previous_value") == null ? null : rs.getLong("previous_value"),
+                        rs.getObject("account_value") == null ? null : rs.getLong("account_value"),
+                        rs.getString("period") == null ? income.get(new InvestmentLedger.IncomeKey(rs.getLong("id"), month))
+                                : BigInteger.valueOf(rs.getLong("credited_income")), rs.getString("opening_date")))
                 .list();
     }
 

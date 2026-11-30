@@ -1,6 +1,11 @@
 package org.financelab.budget;
 
 import java.math.BigDecimal;
+import java.math.BigInteger;
+import java.math.RoundingMode;
+import java.time.LocalDate;
+import java.time.YearMonth;
+import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
@@ -52,6 +57,9 @@ class InvestmentLedger {
         }
     }
 
+    record Opening(LocalDate date, long value) {}
+    record IncomeKey(long accountId, YearMonth month) {}
+
     private final JdbcClient jdbc;
 
     InvestmentLedger(JdbcClient jdbc) {
@@ -61,6 +69,43 @@ class InvestmentLedger {
     Optional<String> accountName(String owner, long accountId) {
         return jdbc.sql("SELECT name FROM investment_account WHERE owner = ? AND id = ?")
                 .params(owner, accountId).query(String.class).optional();
+    }
+
+    Optional<Opening> opening(String owner, long accountId) {
+        return jdbc.sql("""
+                SELECT o.position_date, o.value FROM investment_opening o
+                JOIN investment_account a ON a.id = o.account_id
+                WHERE a.owner = ? AND a.id = ?
+                """).params(owner, accountId)
+                .query((rs, index) -> new Opening(LocalDate.parse(rs.getString(1)), rs.getLong(2))).optional();
+    }
+
+    boolean saveOpening(String owner, long accountId, Opening opening) {
+        return jdbc.sql("""
+                INSERT INTO investment_opening (account_id, position_date, value)
+                SELECT id, ?, ? FROM investment_account WHERE owner = ? AND id = ?
+                ON CONFLICT (account_id) DO UPDATE SET position_date = excluded.position_date, value = excluded.value
+                """).params(opening.date().toString(), opening.value(), owner, accountId).update() == 1;
+    }
+
+    Map<IncomeKey, BigInteger> income(String owner, YearMonth first, YearMonth last) {
+        var totals = new HashMap<IncomeKey, BigDecimal>();
+        jdbc.sql("""
+                SELECT t.account_id, t.operation_date, t.amount
+                  FROM investment_transaction t
+                  JOIN investment_account a ON a.id = t.account_id
+                  LEFT JOIN investment_opening o ON o.account_id = a.id
+                 WHERE a.owner = ? AND t.operation_date BETWEEN ? AND ?
+                   AND (o.position_date IS NULL OR t.operation_date > o.position_date)
+                   AND t.currency = 'RUB' AND t.type IN ('DIVIDEND', 'COUPON', 'INTEREST')
+                """).params(owner, first.atDay(1).toString(), last.atEndOfMonth().toString())
+                .query(rs -> {
+                    var key = new IncomeKey(rs.getLong(1), YearMonth.parse(rs.getString(2).substring(0, 7)));
+                    totals.merge(key, new BigDecimal(rs.getString(3)), BigDecimal::add);
+                });
+        var result = new HashMap<IncomeKey, BigInteger>();
+        totals.forEach((key, amount) -> result.put(key, amount.setScale(0, RoundingMode.HALF_UP).toBigIntegerExact()));
+        return result;
     }
 
     List<Entry> read(String owner, long accountId) {
