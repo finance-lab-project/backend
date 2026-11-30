@@ -255,3 +255,12 @@ CREATE TABLE IF NOT EXISTS fx_refresh (
     effective_date TEXT NOT NULL REFERENCES fx_publication(effective_date),
     refreshed_at TEXT NOT NULL
 );
+
+CREATE TABLE IF NOT EXISTS registered_account (
+    owner TEXT PRIMARY KEY NOT NULL,
+    username TEXT NOT NULL UNIQUE,
+    password_hash TEXT NOT NULL,
+    recovery_hash TEXT NOT NULL UNIQUE,
+    session_version INTEGER NOT NULL DEFAULT 0,
+    privacy_notice TEXT NOT NULL
+);

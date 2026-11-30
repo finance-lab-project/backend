@@ -1,0 +1,148 @@
+const assert = require('node:assert/strict');
+const { randomUUID } = require('node:crypto');
+const test = require('node:test');
+const { demoPage } = require('./fixture.cjs');
+
+const month = '/months/2027-03';
+const investments = '/investments/2027-03';
+const initialPassword = 'Synthetic-initial-password';
+const rubleAmount = value => Number(value.replace(/[\s₽]/gu, ''));
+const amount = async locator => rubleAmount(await locator.innerText());
+
+async function register(page, username) {
+    await page.goto('/login');
+    await page.locator('main a[href="/register"]').click();
+    assert.equal(await page.locator('main a[href="/privacy"]').count(), 1);
+    await page.locator('#username').fill(username);
+    await page.locator('#password').fill(initialPassword);
+    await page.locator('[name="privacyNotice"]').check();
+    await page.locator('main form button').click();
+    const code = await page.locator('#recovery-code').innerText();
+    assert.match(code, /^[A-Za-z0-9_-]{43}$/);
+    return code;
+}
+
+async function login(page, username, password, accepted = true) {
+    await page.goto('/login');
+    await page.locator('#username').fill(username);
+    await page.locator('#password').fill(password);
+    await Promise.all([
+        page.waitForURL(url => accepted ? url.pathname === month : url.search === '?error'),
+        page.locator('main form button').click(),
+    ]);
+}
+
+async function sessionCookie(page) {
+    const cookies = await page.context().cookies();
+    const session = cookies.find(cookie => cookie.name === 'JSESSIONID');
+    assert.ok(session, 'expected a session cookie');
+    assert.equal(session.httpOnly, true);
+    return session.value;
+}
+
+async function editBudget(page, income) {
+    await page.goto(month + '?edit=true');
+    await page.locator('#income').fill(String(income));
+    await page.locator('button[form="month-form"]').click();
+    await page.locator('#save-success').waitFor();
+    assert.equal(await amount(page.locator('#actual-income')), income);
+}
+
+async function editInvestment(page, name, value) {
+    await page.goto(investments);
+    const form = page.locator('#add-investment-account');
+    await form.locator('[name="name"]').fill(name);
+    await form.locator('button').click();
+    const account = page.locator('.investment-account').filter({ hasText: name });
+    await account.locator('[name="closingValue"]').fill(String(value));
+    await account.locator('[name="creditedIncome"]').fill('0');
+    await account.locator('button[type="submit"]').click();
+    await account.getByRole('status').waitFor();
+    return account.locator('a[href$="/ledger"]').getAttribute('href');
+}
+
+async function editFire(page, goal) {
+    await page.goto('/fire');
+    const form = page.locator('#capital-goal-form');
+    await form.locator('[name="amount"]').fill(String(goal));
+    await Promise.all([page.waitForNavigation(), form.locator('button').click()]);
+    assert.equal(await amount(page.locator('#capital-target')), goal);
+}
+
+test('registration and owner-scoped edits', async t => {
+    const first = await demoPage(t);
+    const second = await demoPage(t);
+    const recovery = await demoPage(t);
+    const usernameA = 'sprint-a-' + randomUUID();
+    const usernameB = 'sprint-b-' + randomUUID();
+
+    await recovery.goto('/register');
+    const registration = recovery.locator('main form');
+    const csrf = await registration.locator('[name="_csrf"]').inputValue();
+    const unacknowledged = await recovery.request.post('/register', {
+        form: { _csrf: csrf, username: usernameA, password: initialPassword },
+    });
+    assert.match(await unacknowledged.text(), /Подтвердите ознакомление/u);
+    const noCsrf = await recovery.request.post('/register', {
+        form: { username: usernameA, password: initialPassword, privacyNotice: '2026-11-28' },
+    });
+    assert.equal(noCsrf.status(), 403);
+
+    await register(first, usernameA);
+    const anonymousSession = await sessionCookie(first);
+    await login(first, usernameA.toUpperCase(), initialPassword);
+    assert.notEqual(await sessionCookie(first), anonymousSession);
+    assert.equal(await amount(first.locator('#actual-income')), 0);
+    await editBudget(first, 42001);
+    const ledgerA = await editInvestment(first, 'Synthetic account A', 12500);
+    await editFire(first, 53001);
+    assert.ok((await first.goto(ledgerA)).ok());
+
+    await register(second, usernameB);
+    await login(second, usernameB, initialPassword);
+    assert.equal(await amount(second.locator('#actual-income')), 0);
+    await second.goto(investments);
+    assert.equal(await second.locator('.investment-account').count(), 0);
+    const accountCsrf = await second.locator('#add-investment-account [name="_csrf"]').inputValue();
+    const foreignEdit = await second.request.post(ledgerA.replace(/\/ledger$/, ''), {
+        form: { _csrf: accountCsrf, closingValue: '99999', creditedIncome: '0' },
+    });
+    assert.equal(foreignEdit.status(), 404);
+    assert.equal((await second.goto(ledgerA)).status(), 404);
+    await second.goto('/fire');
+    assert.equal(await second.locator('#capital-target').innerText(), 'Цель не задана');
+    assert.equal(await second.getByText('Synthetic account A', { exact: true }).count(), 0);
+
+    await editBudget(second, 42002);
+    const ledgerB = await editInvestment(second, 'Synthetic account B', 22500);
+    await editFire(second, 53002);
+    assert.equal((await first.goto(ledgerB)).status(), 404);
+
+    await second.goto(month);
+    assert.equal(await amount(second.locator('#actual-income')), 42002);
+    await second.goto(investments);
+    const accountB = second.locator('.investment-account');
+    assert.equal(await accountB.count(), 1);
+    assert.match(await accountB.innerText(), /Synthetic account B/);
+    assert.equal(rubleAmount(await accountB.locator('[name="closingValue"]').inputValue()), 22500);
+    await second.goto('/fire');
+    assert.equal(await amount(second.locator('#capital-target')), 53002);
+    assert.equal((await second.goto(ledgerA)).status(), 404);
+
+    await first.goto(investments);
+    assert.equal(await first.locator('.investment-account').count(), 1);
+    assert.match(await first.locator('.investment-account').innerText(), /Synthetic account A/);
+    const closingValue = await first.locator('.investment-account [name="closingValue"]').inputValue();
+    assert.equal(rubleAmount(closingValue), 12500);
+    await first.goto('/fire');
+    assert.equal(await amount(first.locator('#capital-target')), 53001);
+
+    await Promise.all([
+        first.waitForURL('**/login'),
+        first.getByRole('button', { name: 'Выйти' }).click(),
+    ]);
+    for (const path of [month, investments, '/fire']) {
+        await first.goto(path);
+        assert.equal(new URL(first.url()).pathname, '/login');
+    }
+});

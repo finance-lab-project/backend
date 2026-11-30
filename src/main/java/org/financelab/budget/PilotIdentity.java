@@ -14,9 +14,13 @@ final class PilotIdentity extends User {
     }
 
     static String ownerId(Principal principal) {
-        if (principal instanceof Authentication authentication
-                && authentication.getPrincipal() instanceof PilotIdentity) {
-            return ID;
+        if (principal instanceof Authentication authentication) {
+            if (authentication.getPrincipal() instanceof PilotIdentity) {
+                return ID;
+            }
+            if (authentication.getPrincipal() instanceof RegisteredAccounts.Identity account) {
+                return account.owner();
+            }
         }
         return principal.getName();
     }
