@@ -70,6 +70,12 @@ public class Rubles {
      * @return formatted amount followed by a nonbreaking space and the ruble sign
      */
     public String display(Number value) {
+        if (value instanceof BigDecimal decimal && decimal.stripTrailingZeros().scale() > 0) {
+            var format = NumberFormat.getNumberInstance(RUSSIAN);
+            format.setMinimumFractionDigits(2);
+            format.setMaximumFractionDigits(2);
+            return format.format(decimal) + "\u00a0₽";
+        }
         return number(value) + "\u00a0₽";
     }
 }
