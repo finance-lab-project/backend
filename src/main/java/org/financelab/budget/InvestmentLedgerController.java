@@ -173,6 +173,13 @@ class InvestmentLedgerController {
         model.addAttribute("historicalOriginal", totals);
         if (complete) model.addAttribute("historicalTotal", total);
         model.addAttribute("opening", ledger.opening(owner, accountId).orElse(null));
+        ledger.latestSnapshot(owner, accountId, month).ifPresent(snapshot -> {
+            var recordedMonth = YearMonth.parse(snapshot.period());
+            model.addAttribute("snapshot", snapshot);
+            model.addAttribute("snapshotValue", currencies.closingValue(recordedMonth, snapshot.closingValue(),
+                    currencies.closing(accountId, recordedMonth)));
+        });
+        model.addAttribute("movements", InvestmentLedger.movements(entries, month));
         model.addAttribute("newFields", draftId == null && model.containsAttribute("draft")
                 ? model.getAttribute("draft") : Map.of("currency", "RUB"));
         return "investment-ledger";

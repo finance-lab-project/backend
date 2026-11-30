@@ -69,6 +69,34 @@
                 <button class="secondary" type="submit" th:text="#{ledger.save-opening}">Сохранить позицию</button>
             </form>
         </section>
+        <section aria-labelledby="recorded-balance">
+            <h2 id="recorded-balance" th:text="#{ledger.monthly-last}">Последняя месячная запись</h2>
+            <p th:if="${snapshot == null}" th:text="#{ledger.monthly-none}">К выбранному месяцу записей нет.</p>
+            <dl th:if="${snapshot != null}">
+                <dt th:text="#{ledger.monthly-month}">Месяц</dt>
+                <dd data-snapshot-period th:text="${snapshot.period()}"></dd>
+                <dt th:text="#{ledger.monthly-value}">Стоимость или остаток на конец месяца</dt>
+                <dd data-snapshot-value th:insert="~{currency-values :: budgetTotal(${snapshotValue})}"></dd>
+                <dt th:text="#{ledger.monthly-income}">Зачисленный доход по записи</dt>
+                <dd data-snapshot-income th:text="${@rubles.display(snapshot.creditedIncome())}"></dd>
+            </dl>
+        </section>
+        <section aria-labelledby="monthly-movements">
+            <h2 id="monthly-movements" th:text="#{ledger.monthly-movements(${period})}"></h2>
+            <p th:if="${movements.isEmpty()}" th:text="#{ledger.monthly-empty}">За этот месяц операций нет.</p>
+            <div th:each="movement : ${movements}" th:attr="data-movement-currency=${movement.key}">
+                <h3 th:text="${movement.key}"></h3>
+                <dl>
+                    <dt th:text="#{ledger.monthly-net}">Чистое движение денег</dt>
+                    <dd data-net-cash th:text="${movement.value.netText()}"></dd>
+                    <dt th:text="#{ledger.monthly-gross}">Выплаты до комиссий и налогов</dt>
+                    <dd data-payouts th:text="${movement.value.payoutsText()}"></dd>
+                    <dt th:text="#{ledger.monthly-transfers}">Пополнения за вычетом выводов</dt>
+                    <dd data-net-transfers th:text="${movement.value.transfersText()}"></dd>
+                </dl>
+            </div>
+            <p class="hint" th:text="#{ledger.monthly-hint}">Для расчёта остатка денег нужен начальный остаток. Месячная запись показана отдельно от операций.</p>
+        </section>
         <section aria-labelledby="add-transaction">
             <h2 id="add-transaction" th:text="#{ledger.add-transaction}">Добавить операцию</h2>
             <form th:replace="~{investment-transaction-form :: editor(
