@@ -28,10 +28,12 @@ import org.springframework.web.server.ResponseStatusException;
 class InvestmentLedgerController {
     private final InvestmentLedger ledger;
     private final InstrumentCatalogue catalogue;
+    private final MarketValuations valuations;
 
-    InvestmentLedgerController(InvestmentLedger ledger, InstrumentCatalogue catalogue) {
+    InvestmentLedgerController(InvestmentLedger ledger, InstrumentCatalogue catalogue, MarketValuations valuations) {
         this.ledger = ledger;
         this.catalogue = catalogue;
+        this.valuations = valuations;
     }
 
     @GetMapping("/instruments")
@@ -41,6 +43,16 @@ class InvestmentLedgerController {
         ledger.accountName(PilotIdentity.ownerId(principal), accountId)
                 .orElseThrow(InvestmentLedgerController::notFound);
         return catalogue.search(q);
+    }
+
+    @GetMapping("/valuations")
+    @ResponseBody
+    List<MarketValuations.Position> valuations(Principal principal, @PathVariable long accountId,
+                                              HttpServletResponse response) {
+        String owner = PilotIdentity.ownerId(principal);
+        ledger.accountName(owner, accountId).orElseThrow(InvestmentLedgerController::notFound);
+        response.setHeader("Cache-Control", "no-store");
+        return valuations.current(ledger.read(owner, accountId));
     }
 
     @GetMapping

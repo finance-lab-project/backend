@@ -6,6 +6,7 @@
     <title>Операции по счёту · Finance Lab</title>
     <link rel="stylesheet" th:href="@{/budget.css}">
     <script defer th:src="@{/instrument-search.js}"></script>
+    <script defer th:src="@{/market-valuations.js}"></script>
 </head>
 <body>
 <header class="app-bar">
@@ -24,6 +25,24 @@
             <h2 id="add-transaction">Добавить операцию</h2>
             <form th:replace="~{investment-transaction-form :: editor(
                        ${ledgerPath}, ${ledgerPath + '/instruments'}, ${newFields}, 'Добавить')}"></form>
+        </section>
+        <section aria-labelledby="market-valuations-title">
+            <h2 id="market-valuations-title">Рыночная оценка позиций</h2>
+            <div id="market-valuations"
+                 th:attr="data-url=@{${ledgerPath + '/valuations'}}">
+                <button type="button" data-refresh>Обновить котировки</button>
+                <label>Автообновление на этой странице
+                    <select data-interval>
+                        <option value="0">Выключено</option>
+                        <option value="1">Каждую минуту</option>
+                        <option value="5">Каждые 5 минут</option>
+                        <option value="15">Каждые 15 минут</option>
+                    </select>
+                </label>
+                <p data-manual-refresh>Последнее успешное обновление кнопкой: <time>—</time></p>
+                <p role="status"></p>
+                <ul data-positions></ul>
+            </div>
         </section>
         <section aria-labelledby="transaction-history">
             <h2 id="transaction-history">История операций</h2>
