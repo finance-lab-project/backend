@@ -84,7 +84,7 @@ class CurrencyBalances {
     Valuation closingValue(YearMonth month, Long rubles, ClosingSnapshot saved) {
         LocalDate date = closingDate(month, saved);
         var parts = month.equals(period.currentInMoscow()) ? currentParts(saved.parts(), date) : saved.parts();
-        return total(date, rubles, parts, rubles == null ? "Нет записанного остатка" : null);
+        return total(date, rubles, parts, rubles == null ? InterfaceLanguage.text("fx.no-closing") : null);
     }
 
     List<ExchangeRates.Part> currentParts(List<ExchangeRates.Part> parts, LocalDate date) {
@@ -203,7 +203,7 @@ class CurrencyBalances {
     }
 
     private static Valuation summarize(LocalDate date, List<ExchangeRates.Part> parts, String missing) {
-        if (missing == null && parts.stream().anyMatch(part -> part.rubles() == null)) missing = "Нет курса валюты";
+        if (missing == null && parts.stream().anyMatch(part -> part.rubles() == null)) missing = InterfaceLanguage.text("fx.missing-rate");
         BigDecimal total = missing == null
                 ? ExchangeRates.money(parts.stream().map(ExchangeRates.Part::rubles).reduce(BigDecimal.ZERO, BigDecimal::add))
                 : null;
@@ -228,7 +228,7 @@ class CurrencyBalances {
                 : total(LocalDate.parse(openingDate), rubles, List.of(), null);
         var opening = ledger.opening(owner, account).filter(value -> !value.date().isAfter(date));
         if (opening.isPresent() && opening.get().value() != 0) {
-            var market = new Valuation(date, List.of(), null, "Неизвестен состав начальной позиции");
+            var market = new Valuation(date, List.of(), null, InterfaceLanguage.text("fx.unknown-opening"));
             return new AccountValues(closing, market, openingDate != null);
         }
         var entries = ledger.read(owner, account);
@@ -240,17 +240,17 @@ class CurrencyBalances {
         for (var entry : dated) {
             original.merge(entry.currency(), new BigDecimal(entry.cashChange()), BigDecimal::add);
         }
-        String missing = dated.isEmpty() && opening.isEmpty() ? "Нет операций по счёту" : null;
+        String missing = dated.isEmpty() && opening.isEmpty() ? InterfaceLanguage.text("fx.empty-ledger") : null;
         try {
             for (var position : markets.asOf(dated, date)) {
                 if (position.value() == null) {
-                    missing = "Нет котировки или НКД для " + position.instrument();
+                    missing = InterfaceLanguage.text("fx.missing-quote", position.instrument());
                 } else {
                     original.merge(position.currency(), new BigDecimal(position.value()), BigDecimal::add);
                 }
             }
         } catch (org.springframework.web.server.ResponseStatusException unavailable) {
-            missing = "Источник котировок недоступен";
+            missing = InterfaceLanguage.text("fx.quote-unavailable");
         }
         var market = original.entrySet().stream().filter(entry -> entry.getValue().signum() != 0)
                 .map(entry -> new ExchangeRates.Part(entry.getKey(), entry.getValue(), rates.applicable(entry.getKey(), date)))

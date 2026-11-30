@@ -3,14 +3,14 @@
 <body>
 <dl th:fragment="account(values)" class="summary account-valuations">
     <div>
-        <dt th:text="|${values.openingBalance() ? 'Начальная позиция' : 'Остаток на конец месяца'} · ${values.closing().date()}|"></dt>
-        <dd data-closing-rub th:text="${values.closing().total() == null ? 'Нет полной оценки · ' + values.closing().missing() : @rubles.display(values.closing().total())}"></dd>
+        <dt th:text="|${values.openingBalance() ? #messages.msg('ledger.opening') : #messages.msg('fx.closing')} · ${@budgetPeriod.date(values.closing().date())}|"></dt>
+        <dd data-closing-rub th:text="${values.closing().total() == null ? #messages.msg('ui.incomplete-valuation') + ' · ' + values.closing().missing() : @rubles.display(values.closing().total())}"></dd>
         <dd th:each="part : ${values.closing().parts()}" th:unless="${part.currency() == 'RUB' and part.amount().signum() == 0}"
             th:insert="~{currency-values :: original(${part})}"></dd>
     </div>
     <div>
-        <dt th:text="|Рыночная стоимость по операциям · ${values.market().date()}|"></dt>
-        <dd data-market-rub th:text="${values.market().total() == null ? 'Нет полной оценки · ' + values.market().missing() : @rubles.display(values.market().total())}"></dd>
+        <dt th:text="#{fx.market-date(${@budgetPeriod.date(values.market().date())})}"></dt>
+        <dd data-market-rub th:text="${values.market().total() == null ? #messages.msg('ui.incomplete-valuation') + ' · ' + values.market().missing() : @rubles.display(values.market().total())}"></dd>
         <dd th:each="part : ${values.market().parts()}" th:insert="~{currency-values :: original(${part})}"></dd>
     </div>
 </dl>

@@ -1,33 +1,34 @@
 <!doctype html>
-<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title th:text="|Итоги за ${report.year()} год · Finance Lab|">Итоги · Finance Lab</title>
+    <title th:text="#{year.page-title(${report.year()})}">Итоги · Finance Lab</title>
     <link rel="stylesheet" th:href="@{/budget.css}">
     <script th:replace="~{period-picker :: script}"></script>
 </head>
 <body>
 <header class="app-bar">
     <span class="brand">Finance Lab</span>
-    <form th:action="@{/logout}" method="post"><button class="text-button">Выйти</button></form>
+    <form th:replace="~{language :: picker(@{/years/{y}(y=${report.year()})})}"></form>
+    <form th:action="@{/logout}" method="post"><button class="text-button" th:text="#{ui.sign-out}">Выйти</button></form>
 </header>
 <div class="layout">
     <aside>
         <nav th:replace="~{product-navigation :: sections('budget', @{/months/{p}(p=${monthLink})})}"></nav>
-        <nav class="budget-nav" aria-label="Страницы бюджета">
-            <a class="nav-link" th:href="@{/months/{p}(p=${monthLink})}">Месяц</a>
-            <span class="selected" aria-current="page">Итоги</span>
-            <a class="nav-link" th:href="@{/settings}">Настройки</a>
-            <a class="nav-link" th:href="@{/history}">Ввод истории</a>
+        <nav class="budget-nav" aria-label="Страницы бюджета" th:aria-label="#{nav.budget-pages}">
+            <a class="nav-link" th:href="@{/months/{p}(p=${monthLink})}" th:text="#{ui.month}">Месяц</a>
+            <span class="selected" aria-current="page" th:text="#{ui.summary}">Итоги</span>
+            <a class="nav-link" th:href="@{/settings}" th:text="#{ui.settings}">Настройки</a>
+            <a class="nav-link" th:href="@{/history}" th:text="#{ui.enter-history}">Ввод истории</a>
         </nav>
     </aside>
     <main id="year-report">
         <div class="period-bar">
             <div>
-                <h1 th:text="|Итоги за ${report.year()} год|">Итоги года</h1>
+                <h1 th:text="#{year.heading(${report.year()})}">Итоги года</h1>
                 <form id="period-picker" class="period-picker" th:action="@{/years}" method="get">
-                    <label>Год
+                    <label><span th:remove="tag" th:text="#{ui.year}">Год</span>
                         <input name="year" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}"
                                required th:value="${#numbers.formatInteger(report.year(), 4)}">
                     </label>
@@ -35,79 +36,79 @@
             </div>
         </div>
         <section aria-labelledby="actuals-heading">
-            <h2 id="actuals-heading" th:text="|Расходы за ${report.year()} год|">Расходы за год</h2>
+            <h2 id="actuals-heading" th:text="#{year.spending-heading(${report.year()})}">Расходы за год</h2>
             <dl class="summary spending-summary">
-                <div class="spending-total"><dt>Факт</dt><dd id="year-spending" th:insert="~{currency-values :: budgetTotal(${yearSpending})}"></dd></div>
-                <div><dt>План на весь год</dt><dd id="year-planned-spending" th:text="${@rubles.display(report.spendingPlan())}"></dd></div>
+                <div class="spending-total"><dt th:text="#{year.actual}">Факт</dt><dd id="year-spending" th:insert="~{currency-values :: budgetTotal(${yearSpending})}"></dd></div>
+                <div><dt th:text="#{year.spending-plan}">План на весь год</dt><dd id="year-planned-spending" th:text="${@rubles.display(report.spendingPlan())}"></dd></div>
                 <div>
-                    <dt>Факт − план</dt>
+                    <dt th:text="#{year.deviation}">Факт − план</dt>
                     <dd id="year-spending-deviation" th:insert="~{:: deviation(${yearDeviation})}"></dd>
                 </div>
             </dl>
             <dl class="summary other-totals">
-                <div><dt>Доход за год</dt><dd id="year-income" th:insert="~{currency-values :: budgetTotal(${yearIncome})}"></dd></div>
-                <div><dt>Инвестиционные взносы за год</dt><dd id="year-contributions" th:insert="~{currency-values :: budgetTotal(${yearContributions})}"></dd></div>
-                <div><dt>План инвестиций на весь год</dt><dd id="year-planned-investments" th:text="${@rubles.display(report.investmentPlan())}"></dd></div>
+                <div><dt th:text="#{year.annual-income}">Доход за год</dt><dd id="year-income" th:insert="~{currency-values :: budgetTotal(${yearIncome})}"></dd></div>
+                <div><dt th:text="#{year.annual-contributions}">Инвестиционные взносы за год</dt><dd id="year-contributions" th:insert="~{currency-values :: budgetTotal(${yearContributions})}"></dd></div>
+                <div><dt th:text="#{year.annual-investments}">План инвестиций на весь год</dt><dd id="year-planned-investments" th:text="${@rubles.display(report.investmentPlan())}"></dd></div>
             </dl>
-            <a class="report-month" href="#months-heading">К факту по месяцам</a>
+            <a class="report-month" href="#months-heading" th:text="#{year.months-link}">К факту по месяцам</a>
         </section>
         <section aria-labelledby="averages-heading" aria-describedby="average-period">
-            <h2 id="averages-heading">Среднее за последние 12 завершённых месяцев</h2>
+            <h2 id="averages-heading" th:text="#{year.rolling-average}">Среднее за последние 12 завершённых месяцев</h2>
             <p id="average-period" class="hint report-period" th:text="${averagePeriod}"></p>
             <dl class="summary">
-                <div th:replace="~{:: averageSummary('Доход', 'average-income', ${yearAverages.get('income')})}"></div>
-                <div th:replace="~{:: averageSummary('Расходы', 'average-spending', ${yearAverages.get('spending')})}"></div>
-                <div th:replace="~{:: averageSummary('Инвестиционные взносы', 'average-contributions', ${yearAverages.get('contributions')})}"></div>
+                <div th:replace="~{:: averageSummary(${#messages.msg('ui.income')}, 'average-income', ${yearAverages.get('income')})}"></div>
+                <div th:replace="~{:: averageSummary(${#messages.msg('ui.spending')}, 'average-spending', ${yearAverages.get('spending')})}"></div>
+                <div th:replace="~{:: averageSummary(${#messages.msg('ui.investment-contributions')}, 'average-contributions', ${yearAverages.get('contributions')})}"></div>
             </dl>
-            <nav id="average-months" class="report-month-links" aria-label="Месяцы с данными для средних"
+            <nav id="average-months" class="report-month-links" aria-label="Месяцы с данными для средних" th:aria-label="#{year.observed-months-label}"
                  th:unless="${averageMonths.isEmpty()}">
-                <span class="hint">Месяцы с данными</span>
+                <span class="hint" th:text="#{year.observed-months}">Месяцы с данными</span>
                 <a class="report-month" th:each="month : ${averageMonths}"
                    th:href="@{/months/{p}(p=${month.period()})}" th:text="${month.title()}"></a>
             </nav>
         </section>
         <section aria-labelledby="categories-heading">
-            <h2 id="categories-heading">Расходы по категориям</h2>
-            <p th:if="${report.categories().isEmpty()}" class="hint">Нет категорий расходов.</p>
+            <h2 id="categories-heading" th:text="#{ui.spending-by-category}">Расходы по категориям</h2>
+            <p th:if="${report.categories().isEmpty()}" class="hint" th:text="#{ui.no-spending-categories}">Нет категорий расходов.</p>
             <th:block th:unless="${report.categories().isEmpty()}">
                 <p id="buffer-cutoff" class="hint report-period">
-                    <span th:text="|Общий буфер на ${bufferDate} года с учётом предыдущих лет|"></span>
+                    <span th:text="#{year.buffer-date(${bufferDate})}"></span>
                     <strong id="year-buffer" th:classappend="${currencyBufferTotal != null and currencyBufferTotal.signum() < 0} ? 'negative'"
-                            th:text="${currencyBufferTotal == null ? 'Неполный итог в ₽' : @rubles.display(currencyBufferTotal)}"></strong>
+                            th:text="${currencyBufferTotal == null ? #messages.msg('fx.incomplete') : @rubles.display(currencyBufferTotal)}"></strong>
                 </p>
                 <table id="year-categories" aria-labelledby="categories-heading" aria-describedby="buffer-cutoff average-period">
                     <thead><tr>
-                        <th scope="col">Категория</th><th scope="col">План на год</th><th scope="col">Факт за год</th>
-                        <th scope="col">Факт − план</th><th scope="col">Среднее за завершённые месяцы</th><th scope="col">Буфер</th>
+                        <th scope="col" th:text="#{ui.category}">Категория</th><th scope="col" th:text="#{ui.annual-plan}">План на год</th><th scope="col" th:text="#{ui.annual-actuals}">Факт за год</th>
+                        <th scope="col" th:text="#{year.deviation}">Факт − план</th><th scope="col" th:text="#{ui.average-for-completed-months}">Среднее за завершённые месяцы</th><th scope="col" th:text="#{ui.buffer}">Буфер</th>
                     </tr></thead>
                     <tbody>
                         <tr th:each="row : ${report.categories()}" th:id="|row-${row.code()}|">
                             <th scope="row" th:text="${row.name()}"></th>
-                            <td data-label="План на год" class="plan" th:text="${@rubles.display(row.plan())}"></td>
-                            <td data-label="Факт за год" class="actual" th:insert="~{currency-values :: budgetTotal(${currencyActuals.get(row.code())})}"></td>
-                            <td data-label="Факт − план" class="deviation" th:insert="~{:: deviation(${currencyDeviations.get(row.code())})}"></td>
-                            <td data-label="Среднее"><span th:insert="~{:: averageValue(${currencyAverages.get(row.code())})}"></span></td>
-                            <td data-label="Буфер" class="buffer" th:classappend="${currencyBuffers.get(row.code()) != null and currencyBuffers.get(row.code()).signum() < 0} ? 'negative'"
-                                th:text="${currencyBuffers.get(row.code()) == null ? 'Неполный итог в ₽' : @rubles.display(currencyBuffers.get(row.code()))}"></td>
+                            <td data-label="План на год" th:data-label="#{ui.annual-plan}" class="plan" th:text="${@rubles.display(row.plan())}"></td>
+                            <td data-label="Факт за год" th:data-label="#{ui.annual-actuals}" class="actual" th:insert="~{currency-values :: budgetTotal(${currencyActuals.get(row.code())})}"></td>
+                            <td data-label="Факт − план" th:data-label="#{year.deviation}" class="deviation" th:insert="~{:: deviation(${currencyDeviations.get(row.code())})}"></td>
+                            <td data-label="Среднее" th:data-label="#{ui.average}"><span th:insert="~{:: averageValue(${currencyAverages.get(row.code())})}"></span></td>
+                            <td data-label="Буфер" th:data-label="#{ui.buffer}" class="buffer" th:classappend="${currencyBuffers.get(row.code()) != null and currencyBuffers.get(row.code()).signum() < 0} ? 'negative'"
+                                th:text="${currencyBuffers.get(row.code()) == null ? #messages.msg('fx.incomplete') : @rubles.display(currencyBuffers.get(row.code()))}"></td>
                         </tr>
                     </tbody>
                 </table>
             </th:block>
         </section>
         <section aria-labelledby="months-heading">
-            <h2 id="months-heading">Факт по месяцам</h2>
+            <h2 id="months-heading" th:text="#{year.months-heading}">Факт по месяцам</h2>
             <table id="year-months" aria-labelledby="months-heading">
                 <thead><tr>
-                    <th scope="col">Месяц</th><th scope="col">Доход</th>
-                    <th scope="col">Расходы</th><th scope="col">Инвестиционные взносы</th>
+                    <th scope="col" th:text="#{ui.month}">Месяц</th><th scope="col" th:text="#{ui.income}">Доход</th>
+                    <th scope="col" th:text="#{ui.spending}">Расходы</th><th scope="col" th:text="#{ui.investment-contributions}">Инвестиционные взносы</th>
                 </tr></thead>
                 <tbody>
                     <tr th:each="row, i : ${report.months()}">
                         <th scope="row"><a class="report-month" th:href="@{/months/{p}(p=${row.period()})}"
                             th:text="${months[i.index]}"></a></th>
-                        <td data-label="Доход" th:insert="~{currency-values :: budgetTotal(${currencyMonths.get(row.period()).get('income')})}"></td>
-                        <td data-label="Расходы" th:insert="~{currency-values :: budgetTotal(${currencyMonths.get(row.period()).get('spending')})}"></td>
-                        <td data-label="Инвестиционные взносы" th:insert="~{currency-values :: budgetTotal(${currencyMonths.get(row.period()).get('contributions')})}"></td>
+                        <td data-label="Доход" th:data-label="#{ui.income}" th:insert="~{currency-values :: budgetTotal(${currencyMonths.get(row.period()).get('income')})}"></td>
+                        <td data-label="Расходы" th:data-label="#{ui.spending}" th:insert="~{currency-values :: budgetTotal(${currencyMonths.get(row.period()).get('spending')})}"></td>
+                        <td data-label="Инвестиционные взносы" th:data-label="#{ui.investment-contributions}" th:insert="~{currency-values :: budgetTotal(${currencyMonths.get(row.period()).get('contributions')})}"></td>
                     </tr>
                 </tbody>
             </table>
@@ -116,14 +117,14 @@
 </div>
 <th:block th:remove="all">
     <span th:fragment="deviation(amount)" th:classappend="${amount != null and amount.signum() > 0} ? 'negative'"
-          th:text="${amount == null ? 'Неполный итог в ₽' : (amount.signum() > 0 ? '+' : '') + @rubles.display(amount)}"></span>
+          th:text="${amount == null ? #messages.msg('fx.incomplete') : (amount.signum() > 0 ? '+' : '') + @rubles.display(amount)}"></span>
     <div th:fragment="averageSummary(label, id, average)">
         <dt th:text="${label}"></dt>
         <dd th:id="${id}" th:insert="~{:: averageValue(${average})}"></dd>
     </div>
     <th:block th:fragment="averageValue(average)">
-        <span class="average" th:text="${average.incomplete() ? 'Неполный итог в ₽' : (average.count() == 0 ? 'Нет данных' : @rubles.display(average.amount()))}"></span>
-        <small class="hint" th:text="|${average.count()} из 12 мес.|"></small>
+        <span class="average" th:text="${average.incomplete() ? #messages.msg('fx.incomplete') : (average.count() == 0 ? #messages.msg('ui.no-data') : @rubles.display(average.amount()))}"></span>
+        <small class="hint" th:text="#{year.average-month-count(${average.count()})}"></small>
     </th:block>
 </th:block>
 <footer th:replace="~{footer :: site-footer}"></footer>

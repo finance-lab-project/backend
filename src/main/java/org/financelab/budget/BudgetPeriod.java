@@ -44,6 +44,10 @@ class BudgetPeriod {
         return month.atDay(1).format(DateTimeFormatter.ofPattern(pattern, locale));
     }
 
+    public String date(String isoDate) {
+        return date(LocalDate.parse(isoDate));
+    }
+
     public String date(LocalDate date) {
         return Locale.ENGLISH.equals(InterfaceLanguage.current())
                 ? date.format(DateTimeFormatter.ofPattern("MMMM d, uuuu", Locale.ENGLISH)) : date.toString();

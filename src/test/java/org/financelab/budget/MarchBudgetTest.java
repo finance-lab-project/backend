@@ -472,6 +472,10 @@ class MarchBudgetTest {
             var returningOwner = languageTestLogin(mvc, "owner-a");
             var settings = mvc.perform(get("/settings").session(returningOwner)).andExpect(status().isOk()).andReturn();
             assertThat(page(settings).expectFirst("select[name=language] option[selected]").val()).isEqualTo("en");
+            for (String path : List.of("/years/2027", "/history/2027-02", "/fire")) {
+                var screen = mvc.perform(get(path).session(returningOwner)).andExpect(status().isOk()).andReturn();
+                assertThat(page(screen).expectFirst("html").attr("lang")).isEqualTo("en");
+            }
             var other = mvc.perform(get(EDIT).session(languageTestLogin(mvc, "owner-b")))
                     .andExpect(status().isOk()).andReturn();
             assertThat(page(other).expectFirst("html").attr("lang")).isEqualTo("ru");

@@ -13,6 +13,17 @@ async function assertCurrentHighlight(links, currentIndex) {
         `The current peer ${await links.nth(currentIndex).innerText()} should have a distinct background`);
 }
 
+async function tabThroughHeader(page) {
+    for (const control of [
+        page.getByRole('combobox', { name: 'Язык интерфейса' }),
+        page.getByRole('button', { name: 'Применить' }),
+        page.getByRole('button', { name: 'Выйти' }),
+    ]) {
+        await page.keyboard.press('Tab');
+        assert.ok(await control.evaluate(element => element === document.activeElement));
+    }
+}
+
 for (const mobile of [false, true]) {
     test('keyboard navigation from FIRE on ' + (mobile ? 'phone' : 'desktop'), async t => {
         const page = await demoPage(t, mobile);
@@ -46,9 +57,7 @@ for (const mobile of [false, true]) {
             await page.goto('/fire');
             assert.equal(await links.nth(2).getAttribute('aria-current'), 'page');
             await assertCurrentHighlight(links, 2);
-            await page.keyboard.press('Tab');
-            assert.ok(await page.getByRole('button', { name: 'Выйти' }).evaluate(
-                button => button === document.activeElement));
+            await tabThroughHeader(page);
             for (let stop = 0; stop <= index; stop++) {
                 await page.keyboard.press('Tab');
                 assert.ok(await links.nth(stop).evaluate(a => a === document.activeElement &&

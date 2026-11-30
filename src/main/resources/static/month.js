@@ -12,7 +12,7 @@ function wholeRubles(text) {
     return /^[+-]?\d+$/.test(value) ? Number(value) : NaN;
 }
 
-const historyPercent = new Intl.NumberFormat("ru-RU", {style: "percent", maximumSignificantDigits: 5});
+const historyPercent = new Intl.NumberFormat(document.documentElement.lang, {style: "percent", maximumSignificantDigits: 5});
 
 function initMonthForm() {
     const main = document.querySelector("#month, #history");

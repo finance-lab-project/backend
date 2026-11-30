@@ -221,6 +221,12 @@ class CurrencyReportingTest {
             mvc.perform(post(ledger).principal(() -> "owner-a").param("date", "2026-10-22")
                     .param("type", "DIVIDEND").param("amount", "2").param("currency", "EUR")).andExpect(status().isFound());
             assertPayoutReports(mvc, report, "Неполный итог в ₽ · нет сохранённого курса");
+            mvc.perform(post("/language").principal(() -> "owner-a").param("screen", report).param("language", "en"))
+                    .andExpect(status().isSeeOther());
+            assertThat(page(mvc, "/fire").expectFirst("#income-total").text())
+                    .isEqualTo("Incomplete RUB total · missing stored exchange rate");
+            mvc.perform(post("/language").principal(() -> "owner-a").param("screen", report).param("language", "ru"))
+                    .andExpect(status().isSeeOther());
             var euro = app.getBean(InvestmentLedger.class).read("owner-a", id).getFirst();
             mvc.perform(post(ledger + "/" + euro.id()).principal(() -> "owner-a").param("date", "2026-10-22")
                     .param("type", "DIVIDEND").param("amount", "2").param("currency", "EUR").param("exchangeRate", "100"))
