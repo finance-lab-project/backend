@@ -17,7 +17,7 @@ async function register(page, username) {
     await page.locator('#username').fill(username);
     await page.locator('#password').fill(initialPassword);
     await page.locator('[name="privacyNotice"]').check();
-    await page.locator('main form button').click();
+    await page.locator('form[action="/register"] button').click();
     const code = await page.locator('#recovery-code').innerText();
     assert.match(code, /^[A-Za-z0-9_-]{43}$/);
     return code;
@@ -29,7 +29,7 @@ async function login(page, username, password, accepted = true) {
     await page.locator('#password').fill(password);
     await Promise.all([
         page.waitForURL(url => accepted ? url.pathname === month : url.search === '?error'),
-        page.locator('main form button').click(),
+        page.locator('form[action="/login"] button').click(),
     ]);
 }
 
@@ -77,7 +77,7 @@ async function prepareRecovery(page, code, password) {
 }
 
 async function submitRecovery(page) {
-    await Promise.all([page.waitForNavigation(), page.locator('main form button').click()]);
+    await Promise.all([page.waitForNavigation(), page.locator('form[action="/recover"] button').click()]);
 }
 
 async function recover(page, code, password) {
@@ -93,7 +93,7 @@ test('registration, owner-scoped edits and single-use recovery', async t => {
     const usernameB = 'sprint-b-' + randomUUID();
 
     await recovery.goto('/register');
-    const registration = recovery.locator('main form');
+    const registration = recovery.locator('form[action="/register"]');
     const csrf = await registration.locator('[name="_csrf"]').inputValue();
     const unacknowledged = await recovery.request.post('/register', {
         form: { _csrf: csrf, username: usernameA, password: initialPassword },

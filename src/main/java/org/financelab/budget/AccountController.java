@@ -45,16 +45,16 @@ class AccountController {
         requireRegistration();
         model.addAttribute("privacyVersion", RegisteredAccounts.PRIVACY_NOTICE);
         if (!RegisteredAccounts.PRIVACY_NOTICE.equals(privacyNotice)) {
-            model.addAttribute("accountError", "Подтвердите ознакомление с политикой обработки данных.");
+            model.addAttribute("accountError", InterfaceLanguage.text("account.privacy-required"));
         } else if (!username.matches("[a-zA-Z0-9][a-zA-Z0-9._-]{2,63}")) {
-            model.addAttribute("accountError", "Введите имя пользователя из 3–64 допустимых символов.");
+            model.addAttribute("accountError", InterfaceLanguage.text("account.username-invalid"));
         } else if (!RegisteredAccounts.validPassword(password)) {
-            model.addAttribute("accountError", "Пароль должен содержать от 12 символов и занимать не более 72 байт.");
+            model.addAttribute("accountError", InterfaceLanguage.text("account.password-invalid"));
         } else {
             Optional<String> code = usernameTaken(username) ? Optional.empty() : accounts.register(username, password);
             code.ifPresent(value -> model.addAttribute("recoveryCode", value));
             if (code.isEmpty()) {
-                model.addAttribute("accountError", "Это имя пользователя недоступно.");
+                model.addAttribute("accountError", InterfaceLanguage.text("account.username-unavailable"));
             }
         }
         return "register";
@@ -69,14 +69,14 @@ class AccountController {
     String recover(@RequestParam(defaultValue = "") String code,
                    @RequestParam(defaultValue = "") String password, Model model) {
         if (!RegisteredAccounts.validPassword(password)) {
-            model.addAttribute("accountError", "Пароль должен содержать от 12 символов и занимать не более 72 байт.");
+            model.addAttribute("accountError", InterfaceLanguage.text("account.password-invalid"));
         } else {
             String submittedCode = code.strip();
             Optional<String> replacement = submittedCode.matches("[A-Za-z0-9_-]{43}")
                     ? accounts.recover(submittedCode, password) : Optional.empty();
             replacement.ifPresent(value -> model.addAttribute("recoveryCode", value));
             if (replacement.isEmpty()) {
-                model.addAttribute("accountError", "Код восстановления недействителен или уже использован.");
+                model.addAttribute("accountError", InterfaceLanguage.text("account.code-invalid"));
             }
         }
         return "recover";

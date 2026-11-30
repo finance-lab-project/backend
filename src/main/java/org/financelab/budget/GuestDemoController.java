@@ -8,16 +8,16 @@ import org.springframework.web.bind.annotation.GetMapping;
 /** Serves an immutable synthetic dataset independently of the owner database. */
 @Controller
 class GuestDemoController {
-    public record Category(String name, long planned, long spent) {}
-    public record Account(String name, long balance, long income) {}
+    public record Category(String nameKey, long planned, long spent) {}
+    public record Account(String nameKey, long balance, long income) {}
 
     private static final List<Category> CATEGORIES = List.of(
-            new Category("Жильё", 30_000, 29_000),
-            new Category("Продукты", 18_000, 16_500),
-            new Category("Транспорт", 8_000, 7_200));
+            new Category("guest.housing", 30_000, 29_000),
+            new Category("guest.groceries", 18_000, 16_500),
+            new Category("guest.transport", 8_000, 7_200));
     private static final List<Account> ACCOUNTS = List.of(
-            new Account("Брокерский счёт", 780_000, 2_400),
-            new Account("Вклад", 420_000, 4_100));
+            new Account("guest.brokerage", 780_000, 2_400),
+            new Account("guest.deposit", 420_000, 4_100));
     private static final long CAPITAL_GOAL = 6_000_000;
 
     @GetMapping("/demo")

@@ -319,3 +319,8 @@ SELECT o.account_id, substr(o.position_date, 1, 7), o.value, o.position_date
     SELECT 1 FROM investment_month m
      WHERE m.account_id = o.account_id AND m.period = substr(o.position_date, 1, 7)
  );
+
+CREATE TABLE IF NOT EXISTS account_preferences (
+    owner TEXT PRIMARY KEY,
+    language TEXT NOT NULL CHECK (language IN ('ru', 'en'))
+) STRICT;

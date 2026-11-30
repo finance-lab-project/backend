@@ -1,26 +1,27 @@
 <!doctype html>
-<html lang="ru" xmlns:th="http://www.thymeleaf.org">
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
 <head>
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
-    <title>Вход · Finance Lab</title>
+    <title th:text="#{ui.sign-in-finance-lab}">Вход · Finance Lab</title>
     <link rel="stylesheet" th:href="@{/budget.css}">
 </head>
 <body>
 <header class="app-bar"><span class="brand">Finance Lab</span></header>
 <main class="login">
-    <h1>Вход в бюджет</h1>
-    <p th:if="${param.error}" role="alert" class="notice error">Неверное имя пользователя или пароль.</p>
-    <p>Имя пользователя и пароль нужны для входа. Подробнее в <a th:href="@{/privacy}">политике обработки данных</a>.</p>
+    <h1 th:text="#{ui.sign-in-to-your-budget}">Вход в бюджет</h1>
+    <p th:if="${param.error}" role="alert" class="notice error" th:text="#{ui.incorrect-username-or-password}">Неверное имя пользователя или пароль.</p>
+    <p><span th:text="#{login.privacy-intro}">Имя пользователя и пароль нужны для входа.</span> <a th:href="@{/privacy}" th:text="#{login.privacy-link}">Политика обработки данных</a></p>
     <form th:action="@{/login}" method="post">
-        <label for="username">Имя пользователя</label>
+        <label for="username" th:text="#{ui.username}">Имя пользователя</label>
         <input id="username" name="username" required autocomplete="username" autocapitalize="none" spellcheck="false">
-        <label for="password">Пароль</label>
+        <label for="password" th:text="#{ui.password}">Пароль</label>
         <input id="password" name="password" type="password" required autocomplete="current-password">
-        <button class="primary">Войти</button>
+        <button class="primary" th:text="#{ui.sign-in}">Войти</button>
     </form>
-    <p><a th:href="@{/recover}">Восстановить доступ</a></p>
-    <p th:if="${registrationEnabled}"><a th:href="@{/register}">Создать учётную запись</a></p>
+    <p><a th:href="@{/recover}" th:text="#{account.recover-heading}">Восстановить доступ</a></p>
+    <p th:if="${registrationEnabled}"><a th:href="@{/register}" th:text="#{account.register-heading}">Создать учётную запись</a></p>
+    <form th:replace="~{language :: picker(@{/login})}"></form>
 </main>
 <footer th:replace="~{footer :: site-footer}"></footer>
 </body>

@@ -2,6 +2,7 @@ package org.financelab.budget;
 
 import jakarta.servlet.Filter;
 import jakarta.servlet.SessionTrackingMode;
+import jakarta.servlet.http.Cookie;
 import java.io.IOException;
 import java.lang.management.ManagementFactory;
 import java.math.BigInteger;
@@ -47,8 +48,10 @@ import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
 import org.springframework.security.web.csrf.DefaultCsrfToken;
 import org.springframework.mock.web.MockHttpSession;
+import org.springframework.mock.web.MockHttpServletResponse;
 import org.springframework.mock.web.MockServletContext;
 import org.springframework.test.web.servlet.MockMvc;
+import org.springframework.test.web.servlet.MvcResult;
 import org.springframework.test.web.servlet.ResultActions;
 import org.springframework.test.web.servlet.setup.MockMvcBuilders;
 import org.springframework.util.LinkedMultiValueMap;
@@ -386,6 +389,65 @@ class MarchBudgetTest {
     }
 
     @Test
+    void guestLanguageChoicePreservesLoginDestination() throws Exception {
+        try (var app = startCashTest("2027-03")) {
+            var mvc = MockMvcBuilders.webAppContextSetup((GenericWebApplicationContext) app)
+                    .addFilters(app.getBean("springSecurityFilterChain", Filter.class)).build();
+            var guest = mvc.perform(get("/login?error")).andExpect(status().isOk()).andReturn();
+            Document russianLogin = page(guest);
+            assertThat(russianLogin.expectFirst("html").attr("lang")).isEqualTo("ru");
+            var guestSwitch = switchLanguage(mvc, guest, "en");
+            assertThat(guestSwitch.getHeader("Location")).isEqualTo("/login?error");
+            assertThat(guestSwitch.getHeader("Set-Cookie")).contains("budget-language=en", "Max-Age=31536000");
+            var languageCookie = new Cookie("budget-language", "en");
+            Document englishLogin = page(mvc.perform(get("/login?error").cookie(languageCookie))
+                    .andExpect(status().isOk()).andReturn());
+            assertThat(englishLogin.expectFirst("html").attr("lang")).isEqualTo("en");
+            assertThat(englishLogin.text()).contains("Sign in to your budget", "Incorrect username or password.");
+            assertThat(englishLogin.expectFirst("main a[href=/privacy]").text()).isEqualTo("Privacy policy (Russian)");
+            assertThat(englishLogin.expectFirst("footer a[href=/privacy]").text()).isEqualTo("Privacy policy (Russian)");
+
+        }
+    }
+
+    @Test
+    void languageSwitchReturnsToSupportedScreens() throws Exception {
+        try (var app = startCashTest("2027-03")) {
+            var mvc = MockMvcBuilders.webAppContextSetup((GenericWebApplicationContext) app)
+                    .addFilters(app.getBean("springSecurityFilterChain", Filter.class)).build();
+            var login = mvc.perform(get("/login")).andExpect(status().isOk()).andReturn();
+            var session = (MockHttpSession) login.getRequest().getSession(false);
+            String token = csrf(page(login));
+            for (var route : Map.of(
+                    "/", "/",
+                    EDIT, EDIT,
+                    "/investments?month=3&year=2027", "/investments?month=3&year=2027",
+                    "/investments/2027-03/accounts/2/ledger", "/investments/2027-03/accounts/2/ledger",
+                    "/settings?tab=archive", "/settings",
+                    "/archived", "/",
+                    "/months/spring", "/").entrySet()) {
+                var result = mvc.perform(post("/language").session(session).param("_csrf", token)
+                                .param("language", "en").param("screen", route.getKey()))
+                        .andExpect(status().isSeeOther()).andReturn();
+                assertThat(result.getResponse().getHeader("Location")).as(route.getKey()).isEqualTo(route.getValue());
+            }
+        }
+    }
+
+    private static Document page(MvcResult result) throws Exception {
+        return Jsoup.parse(result.getResponse().getContentAsString(StandardCharsets.UTF_8));
+    }
+
+    private static MockHttpServletResponse switchLanguage(
+            MockMvc mvc, MvcResult current, String language) throws Exception {
+        Element picker = page(current).expectFirst(".language-picker");
+        return mvc.perform(post(picker.attr("action")).session((MockHttpSession) current.getRequest().getSession(false))
+                .param("language", language).param("screen", picker.expectFirst("input[name=screen]").val())
+                .param("_csrf", picker.expectFirst("input[name=_csrf]").val()))
+                .andExpect(status().isSeeOther()).andReturn().getResponse();
+    }
+
+    @Test
     void pilotReopensTheSameMonthFromAnotherSessionAndAfterCredentialRotation() throws Exception {
         String login = "pilot-owner";
         String firstPassword = "first-synthetic-pilot-password";
@@ -414,6 +476,77 @@ class MarchBudgetTest {
             assertThat(browser.get(MARCH).status()).isEqualTo(302);
             browser.login(login, replacement);
             assertThat(browser.get(MARCH).html().expectFirst("#actual-income").text()).isEqualTo("12 345 ₽");
+        }
+    }
+
+    @Test
+    void guestUsesEnglishForRegistrationAndRecovery() throws Exception {
+        try (var app = startPilot("synthetic-pilot-password", "--budget.registration-enabled=true")) {
+            var guest = new Browser(app);
+            var registration = guest.get("/register").html();
+            var picker = registration.expectFirst("form.language-picker");
+            var language = guest.postForm(picker, Map.of("language", "en", "screen", picker.expectFirst("[name=screen]").val()));
+            assertThat(language.status()).isEqualTo(303);
+            assertThat(language.location()).isEqualTo("/register");
+
+            registration = guest.get(language.location()).html();
+            assertThat(registration.expectFirst("html").attr("lang")).isEqualTo("en");
+            assertThat(registration.expectFirst("main h1").text()).isEqualTo("Create an account");
+            assertThat(registration.expectFirst("main a[href=/privacy]").text()).contains("privacy policy (Russian)");
+            String password = "synthetic-registered-password";
+            var form = registration.expectFirst("form[action=/register]");
+            var missing = guest.postForm(form, Map.of("username", "english-owner", "password", password)).html();
+            assertThat(missing.expectFirst("[role=alert]").text()).isEqualTo("Confirm that you have read the privacy policy.");
+            form = missing.expectFirst("form[action=/register]");
+            var created = guest.postForm(form, Map.of("username", "english-owner", "password", password,
+                    "privacyNotice", form.expectFirst("[name=privacyNotice]").val())).html();
+            assertThat(created.expectFirst("[role=status]").text()).isEqualTo("Your account has been created.");
+            assertThat(created.expectFirst("main").text()).contains("Keep this single-use code in a safe place.");
+            String code = created.expectFirst("#recovery-code").text();
+
+            var recovery = guest.get("/recover").html();
+            assertThat(recovery.expectFirst("main h1").text()).isEqualTo("Recover access");
+            picker = recovery.expectFirst("form.language-picker");
+            language = guest.postForm(picker, Map.of("language", "en", "screen", picker.expectFirst("[name=screen]").val()));
+            assertThat(language.location()).isEqualTo("/recover");
+            var recoverForm = guest.get(language.location()).html().expectFirst("form[action=/recover]");
+            var invalid = guest.postForm(recoverForm, Map.of("code", "invalid", "password", password)).html();
+            assertThat(invalid.expectFirst("[role=alert]").text()).isEqualTo("The recovery code is invalid or has already been used.");
+            var changed = guest.postForm(invalid.expectFirst("form[action=/recover]"),
+                    Map.of("code", code, "password", "synthetic-replacement-password")).html();
+            assertThat(changed.expectFirst("[role=status]").text()).isEqualTo("Your password has been changed. Sign in again.");
+            assertThat(changed.expectFirst("#recovery-code").text()).isNotEqualTo(code);
+        }
+    }
+
+    @Test
+    void registeredOwnersKeepSeparateLanguagePreferencesAcrossBrowsers() throws Exception {
+        try (var app = startPilot("synthetic-pilot-password", "--budget.registration-enabled=true")) {
+            var accounts = app.getBean(RegisteredAccounts.class);
+            String password = "synthetic-registration-password";
+            accounts.register("owner-one", password).orElseThrow();
+            accounts.register("owner-two", password).orElseThrow();
+            var first = new Browser(app);
+            var guestPicker = first.get("/login").html().expectFirst("form.language-picker");
+            assertThat(first.postForm(guestPicker, Map.of("language", "ru", "screen", "/login")).status()).isEqualTo(303);
+            first.login("OWNER-ONE", password);
+            var picker = first.get("/recover").html().expectFirst("form.language-picker");
+            assertThat(first.postForm(picker, Map.of("language", "en", "screen", "/recover")).status()).isEqualTo(303);
+            String stableOwner = accounts.find("owner-one").orElseThrow().owner();
+            assertThat(stableOwner).isNotEqualTo("owner-one");
+            var jdbc = app.getBean(JdbcClient.class);
+            assertThat(jdbc.sql("SELECT owner FROM account_preferences WHERE language = 'en'").query(String.class).list())
+                    .containsExactly(stableOwner);
+
+            var returning = new Browser(app);
+            returning.login("owner-one", password);
+            assertThat(returning.get("/recover").html().expectFirst("main h1").text()).isEqualTo("Recover access");
+            assertThat(first.get("/recover").html().expectFirst("main h1").text()).isEqualTo("Recover access");
+            var logout = first.get(MARCH).html().expectFirst("form[action=/logout]");
+            assertThat(first.postForm(logout, Map.of()).status()).isEqualTo(302);
+            assertThat(first.get("/login").html().expectFirst("html").attr("lang")).isEqualTo("ru");
+            first.login("owner-two", password);
+            assertThat(first.get("/recover").html().expectFirst("main h1").text()).isEqualTo("Восстановить доступ");
         }
     }
 
@@ -2527,8 +2660,19 @@ class MarchBudgetTest {
             assertThat(demo.select("#investments-demo th[scope=row]").eachText())
                     .containsExactly("Брокерский счёт", "Вклад");
             assertThat(demo.select("#fire dd").eachText()).contains("20%");
-            assertThat(demo.select("form, input")).isEmpty();
+            assertThat(demo.select("main form, main input")).isEmpty();
+            assertThat(demo.select("form").eachAttr("action")).containsExactly("/language");
             assertThat(demo.text()).doesNotContain("Private pilot account");
+
+            assertThat(switchLanguage(mvc, result, "en").getHeader("Location")).isEqualTo("/demo");
+            var english = new Cookie("budget-language", "en");
+            Document englishLanding = page(mvc.perform(get("/").cookie(english)).andExpect(status().isOk()).andReturn());
+            assertThat(englishLanding.expectFirst("a[href=/demo]").text()).isEqualTo("Open demo");
+            Document englishDemo = page(mvc.perform(get("/demo").cookie(english)).andExpect(status().isOk()).andReturn());
+            assertThat(englishDemo.expectFirst("html").attr("lang")).isEqualTo("en");
+            assertThat(englishDemo.expectFirst("h1").text()).isEqualTo("Finance Lab demo");
+            assertThat(englishDemo.select("#investments-demo th[scope=row]").eachText()).containsExactly("Brokerage account", "Deposit");
+            assertThat(englishDemo.select("#budget td").eachText()).isEqualTo(demo.select("#budget td").eachText());
 
             for (String path : List.of(MARCH, "/investments/2027-03", "/fire", "/settings", "/history", "/years/2027")) {
                 mvc.perform(get(path)).andExpect(status().isFound())
