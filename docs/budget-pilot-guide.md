@@ -10,6 +10,38 @@ Each milestone delivers a usable version at the same HTTPS address. Milestone re
 - If a tested candidate is ready and the checks pass, deploy it in that window. Keep writes consistent across the switch, verify sign-in and compare the saved month and yearly total before reopening writes. A failed backup or pre-update check defers the update. If post-update verification fails, recover the service while preserving accepted saves.
 - Publish the matching Git tag and GitHub Release after verification at the permanent address. Include the deployed revision and user-visible changes. Close the milestone when its version is available.
 
+### Email the final maintenance outcome
+
+At the end of the Saturday window, the weekly operator records the diagnostics under
+`weekly/YYYY-MM-DD` in the protected off-VM operations record. Use the date of the
+scheduled Saturday in Moscow on every retry, including retries after midnight.
+Select one final outcome from the verified backup receipt and the release checks above.
+
+| Final evidence | Outcome argument |
+| --- | --- |
+| Current backup verified, candidate deployed and live checks passed | `released` |
+| Current backup verified, no ready candidate | `no-candidate` |
+| Backup failed verification and deployment was deferred | `backup-failed` |
+| Backup verified, deployment or post-deployment checks failed | `deployment-failed` |
+
+Wait for a final result before submission. Run the helper on the operator's private
+mail host with its existing sendmail-compatible transport. Keep the single recipient
+address in an owner-readable private file, and retain the same private state directory
+across runs. Supply these paths through the operator's private configuration.
+
+```sh
+python3 ops/weekly_notice.py "$window" "$outcome" --state-dir "$notice_state" --recipient-file "$recipient_file"
+```
+
+The email contains the stage, outcomes and private record identifier. Detailed logs,
+references and measurements stay in the protected record. A submitted receipt means
+the local mail transport accepted the handoff. If the process loses acknowledgement,
+reconcile the stable Message-ID `<finance-lab.weekly.YYYY-MM-DD@finance-lab.invalid>`
+with the private mail queue before any manual recovery. The helper suppresses automatic
+resubmission in that case. To rehearse, use a temporary state directory and
+`--sink "$temporary_mail_directory"` in place of the recipient file. This writes a
+local message addressed to `owner@example.invalid`.
+
 The [first personal release, v0.1.0](https://github.com/finance-lab-project/finance-lab/releases/tag/v0.1.0) replaces the [previous Yandex Cloud application](https://github.com/finance-lab-project/app/issues/6) at the existing address. The new owner starts with an empty SQLite budget. The [launch issue](https://github.com/finance-lab-project/finance-lab/issues/24) covers the switch and retirement of the legacy PostgreSQL budget database.
 
 ## Run the private pilot
