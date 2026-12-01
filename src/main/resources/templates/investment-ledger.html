@@ -53,6 +53,7 @@
         <nav class="investment-links" aria-label="Разделы счёта" th:aria-label="#{overview.account-sections}">
             <a href="#portfolio-holdings" th:text="#{overview.month-holdings}">Позиции за выбранный месяц</a>
             <a href="#market-valuations-title" th:text="#{overview.current-holdings}">Текущие позиции</a>
+            <a th:href="@{${ledgerPath + '/coupons'}}" th:text="#{coupon.title}"></a>
             <a href="#transaction-history" th:text="#{ledger.history}">История операций</a>
             <a href="#add-transaction" th:text="#{ledger.add-transaction}">Добавить операцию</a>
         </nav>

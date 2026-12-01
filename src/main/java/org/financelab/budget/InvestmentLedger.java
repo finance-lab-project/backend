@@ -205,6 +205,20 @@ class InvestmentLedger {
                 """).params(owner, accountId).query((rs, index) -> entry(rs)).list();
     }
 
+    Optional<BigDecimal> couponUnits(String owner, long accountId, String instrument, LocalDate recordDate) {
+        return read(owner, accountId).stream()
+                .filter(entry -> entry.type().trade()
+                        && MoexQuotes.holdingKey(entry.instrument()).equals(instrument)
+                        && !LocalDate.parse(entry.date()).isAfter(recordDate))
+                .map(entry -> {
+                    var units = new BigDecimal(entry.units());
+                    return entry.type() == Type.SELL ? units.negate() : units;
+                })
+                .reduce(BigDecimal::add)
+                .filter(units -> units.signum() >= 0)
+                .map(BigDecimal::stripTrailingZeros);
+    }
+
     OverviewHistory overviewHistory(String owner, Long accountId, LocalDate date) {
         var statement = jdbc.sql("""
                 SELECT t.*, o.position_date, o.value AS opening_value,

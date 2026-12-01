@@ -34,6 +34,65 @@ class CurrencyReportingTest {
     @TempDir Path directory;
 
     @Test
+    void scheduledCouponStaysSeparateFromLaterPurchasesAndCreditedIncome() throws Exception {
+        try (var app = start()) {
+            var mvc = MockMvcBuilders.webAppContextSetup(app).build();
+            var store = app.getBean(InvestmentStore.class);
+            var month = YearMonth.of(2026, 12);
+            store.addAccount("owner-a", "Synthetic fixed coupon");
+            long id = store.read("owner-a", month).getLast().id();
+            String ledger = "/investments/2026-12/accounts/" + id + "/ledger";
+            String path = ledger + "/coupons";
+            assertThat(page(mvc, ledger).select("a[href='" + path + "']")).hasSize(1);
+            assertThat(page(mvc, path).text()).contains("график выплат не введён");
+            String bond = "XX0000000025";
+            mvc.perform(post(ledger).principal(() -> "owner-a").param("date", "2026-11-27")
+                    .param("type", "BUY").param("currency", "RUB").param("instrument", bond)
+                    .param("units", "2").param("unitPrice", "1000")).andExpect(status().isFound());
+            // A second synthetic bond has no payment schedule in this month.
+            mvc.perform(post(ledger).principal(() -> "owner-a").param("date", "2026-11-27")
+                    .param("type", "BUY").param("currency", "RUB").param("instrument", "XX0000000041")
+                    .param("units", "3").param("unitPrice", "500")).andExpect(status().isFound());
+            var terms = new LinkedMultiValueMap<String, String>();
+            Map.of("instrument", bond, "paymentDate", "2026-12-03", "recordDate", "2026-11-30",
+                    "perUnit", "30", "currency", "RUB", "dayCount", "Actual/365 Fixed").forEach(terms::set);
+            mvc.perform(post(path).principal(() -> "owner-a").params(terms)).andExpect(status().isFound());
+            assertThat(page(mvc, path).expectFirst("[data-expected]").text()).contains("неизвестна");
+            terms.set("confirmEntitlement", "true");
+            mvc.perform(post(path).principal(() -> "owner-a").params(terms)).andExpect(status().isFound());
+            var report = page(mvc, path);
+            assertThat(report.select("[data-expected]").eachText()).containsExactly("Ожидаемая выплата: 60 RUB");
+            assertThat(report.text()).contains("2026-12-03", "2026-11-30", "Actual/365 Fixed",
+                    "Для облигаций без графика сумма купонов неизвестна");
+            var transactions = app.getBean(InvestmentLedger.class);
+            assertThat(transactions.income("owner-a", month, month)).isEmpty();
+
+            mvc.perform(post(ledger).principal(() -> "owner-a").param("date", "2026-12-01")
+                    .param("type", "BUY").param("currency", "RUB").param("instrument", bond)
+                    .param("units", "1").param("unitPrice", "1000")).andExpect(status().isFound());
+            var positions = app.getBean(MarketValuations.class).asOf(transactions.read("owner-a", id), month.atDay(1));
+            assertThat(positions).filteredOn(position -> position.instrument().equals(bond))
+                    .extracting(MarketValuations.Position::units).containsExactly("3");
+            assertThat(page(mvc, path).select("[data-expected]").eachText())
+                    .containsExactly("Ожидаемая выплата: 60 RUB");
+
+            mvc.perform(post(ledger).principal(() -> "owner-a").param("date", "2026-12-03")
+                    .param("type", "COUPON").param("currency", "RUB").param("instrument", bond)
+                    .param("amount", "57")).andExpect(status().isFound());
+            var income = transactions.income("owner-a", month, month);
+            assertThat(income).containsOnlyKeys(new InvestmentLedger.IncomeKey(id, month));
+            assertThat(income.get(new InvestmentLedger.IncomeKey(id, month)).rubles()).isEqualByComparingTo("57");
+            assertThat(page(mvc, path).select("[data-expected]").eachText())
+                    .containsExactly("Ожидаемая выплата: 60 RUB");
+            mvc.perform(get(path).principal(() -> "owner-b")).andExpect(status().isNotFound());
+            mvc.perform(post(path).principal(() -> "owner-b").params(terms)).andExpect(status().isNotFound());
+            terms.set("recordDate", "2026-12-04");
+            mvc.perform(post(path).principal(() -> "owner-a").params(terms)).andExpect(status().isUnprocessableContent());
+            assertThat(page(mvc, path).expectFirst("[data-expected]").text()).contains("60 RUB");
+        }
+    }
+
+    @Test
     void ledgerShowsOriginalForeignSnapshotAndWithholdsAnIncompleteRubleTotal() throws Exception {
         try (var app = start()) {
             var mvc = MockMvcBuilders.webAppContextSetup(app).build();

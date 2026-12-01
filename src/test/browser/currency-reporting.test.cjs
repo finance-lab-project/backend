@@ -27,6 +27,81 @@ async function addEntry(page, fields) {
     ]);
 }
 
+async function saveCouponSchedule(page, instrument) {
+    await page.getByRole('link', { name: 'Календарь купонов' }).click();
+    const schedule = page.locator('main form');
+    // Fixture trades settle on their recorded dates. Entitlement uses the November 30 close.
+    // Accrual uses Actual/365 Fixed. The published 30 RUB per bond is payable on December 3.
+    for (const [name, value] of Object.entries({
+        instrument, paymentDate: '2026-12-03', recordDate: '2026-11-30',
+        perUnit: '30', currency: 'RUB', dayCount: 'Actual/365 Fixed',
+    })) {
+        await schedule.locator('[name="' + name + '"]').fill(value);
+    }
+    await schedule.locator('[name="confirmEntitlement"]').check();
+    await Promise.all([
+        page.waitForNavigation(),
+        schedule.getByRole('button', { name: 'Сохранить график' }).click(),
+    ]);
+}
+
+async function assertThreeUnits(page, ledgerUrl, instrument) {
+    const valuations = await page.request.get(ledgerUrl + '/valuations');
+    assert.ok(valuations.ok());
+    assert.deepEqual((await valuations.json()).filter(position => position.instrument === instrument)
+        .map(position => position.units), ['3']);
+}
+
+test('scheduled coupon survives a late purchase and stays separate from credited income', async t => {
+    const page = await demoPage(t);
+    await signIn(page);
+
+    const account = await addAccount(page, 'Scheduled coupon ' + randomUUID(), '2026-12');
+    await account.locator('[data-investment-ledger]').click();
+    const ledgerUrl = page.url();
+    const instrument = 'XX0000000025';
+    const buy = { type: 'BUY', currency: 'RUB', instrument, unitPrice: '1000' };
+    await addEntry(page, { ...buy, date: '2026-11-27', units: '2' });
+
+    await saveCouponSchedule(page, instrument);
+    const scheduleUrl = page.url();
+    const expected = page.locator('[data-expected]');
+    assert.deepEqual(await expected.allTextContents(), ['Ожидаемая выплата: 60 RUB']);
+
+    await page.goto(ledgerUrl);
+    await addEntry(page, { ...buy, date: '2026-12-01', units: '1' });
+    await assertThreeUnits(page, ledgerUrl, instrument);
+    const payouts = page.locator('[data-movement-currency="RUB"] [data-payouts]');
+    assert.equal(await payouts.innerText(), '0');
+    await page.goto(scheduleUrl);
+    assert.deepEqual(await expected.allTextContents(), ['Ожидаемая выплата: 60 RUB']);
+
+    await page.goto(ledgerUrl);
+    await addEntry(page, { type: 'COUPON', currency: 'RUB', instrument, date: '2026-12-03', amount: '57' });
+    assert.equal(await payouts.innerText(), '57');
+    await page.goto(scheduleUrl);
+    assert.deepEqual(await expected.allTextContents(), ['Ожидаемая выплата: 60 RUB']);
+});
+
+test('first coupon forecast uses entitlement when both purchases are already recorded', async t => {
+    const page = await demoPage(t);
+    await signIn(page);
+
+    const account = await addAccount(page, 'Coupon entitlement ' + randomUUID(), '2026-12');
+    await account.locator('[data-investment-ledger]').click();
+    const ledgerUrl = page.url();
+    const instrument = 'XX0000000025';
+    const buy = { type: 'BUY', currency: 'RUB', instrument, unitPrice: '1000' };
+    await addEntry(page, { ...buy, date: '2026-11-27', units: '2' });
+    await addEntry(page, { ...buy, date: '2026-12-01', units: '1' });
+    await assertThreeUnits(page, ledgerUrl, instrument);
+
+    await saveCouponSchedule(page, instrument);
+    assert.deepEqual(await page.locator('[data-eligible-units]').allTextContents(),
+        ['Подтверждённое количество облигаций на конец даты фиксации: 2']);
+    assert.deepEqual(await page.locator('[data-expected]').allTextContents(), ['Ожидаемая выплата: 60 RUB']);
+});
+
 test('historical ledger conversion stays fixed and the two account valuations stay separate', async t => {
     const page = await demoPage(t);
     await signIn(page, 'owner-b');
