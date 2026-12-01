@@ -96,6 +96,17 @@
         <section aria-labelledby="monthly-movements">
             <h2 id="monthly-movements" th:text="#{ledger.monthly-movements(${period})}"></h2>
             <p th:if="${movements.isEmpty()}" th:text="#{ledger.monthly-empty}">За этот месяц операций нет.</p>
+            <div th:unless="${movements.isEmpty()}" data-booked-rub>
+                <h3 th:text="#{ledger.monthly-booked-rub}"></h3>
+                <dl>
+                    <dt th:text="#{ledger.monthly-net}"></dt>
+                    <dd data-net-cash th:text="${rubMovement.net() == null ? #messages.msg('fx.incomplete-stored-rate') : @rubles.display(rubMovement.net())}"></dd>
+                    <dt th:text="#{ledger.monthly-gross}"></dt>
+                    <dd data-payouts th:text="${rubMovement.payouts() == null ? #messages.msg('fx.incomplete-stored-rate') : @rubles.display(rubMovement.payouts())}"></dd>
+                    <dt th:text="#{ledger.monthly-transfers}"></dt>
+                    <dd data-net-transfers th:text="${rubMovement.transfers() == null ? #messages.msg('fx.incomplete-stored-rate') : @rubles.display(rubMovement.transfers())}"></dd>
+                </dl>
+            </div>
             <div th:each="movement : ${movements}" th:attr="data-movement-currency=${movement.key}">
                 <h3 th:text="${movement.key}"></h3>
                 <dl>

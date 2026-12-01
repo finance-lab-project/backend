@@ -65,7 +65,9 @@ class InvestmentLedger {
     record Snapshot(String period, long closingValue, long creditedIncome) {}
 
     record MonthlyMovement(BigDecimal net, BigDecimal payouts, BigDecimal transfers) {
-        private MonthlyMovement add(Entry entry) {
+        private static final MonthlyMovement ZERO = new MonthlyMovement(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+
+        static MonthlyMovement of(Entry entry) {
             BigDecimal payout = switch (entry.type()) {
                 case DIVIDEND, COUPON, INTEREST -> new BigDecimal(entry.amount());
                 default -> BigDecimal.ZERO;
@@ -75,7 +77,24 @@ class InvestmentLedger {
                 case TRANSFER_OUT -> new BigDecimal(entry.amount()).negate();
                 default -> BigDecimal.ZERO;
             };
-            return new MonthlyMovement(net.add(entry.netCash()), payouts.add(payout), transfers.add(transfer));
+            return new MonthlyMovement(entry.netCash(), payout, transfer);
+        }
+
+        MonthlyMovement plus(MonthlyMovement other) {
+            return new MonthlyMovement(sum(net, other.net), sum(payouts, other.payouts), sum(transfers, other.transfers));
+        }
+
+        private static BigDecimal sum(BigDecimal left, BigDecimal right) {
+            return left == null || right == null ? null : left.add(right);
+        }
+
+        MonthlyMovement rubles(ExchangeRates.Rate rate) {
+            return new MonthlyMovement(convert(net, rate), convert(payouts, rate), convert(transfers, rate));
+        }
+
+        private static BigDecimal convert(BigDecimal value, ExchangeRates.Rate rate) {
+            if (value.signum() == 0) return BigDecimal.ZERO;
+            return rate == null ? null : ExchangeRates.money(rate.convert(value));
         }
 
         public String netText() { return decimalText(net); }
@@ -83,16 +102,20 @@ class InvestmentLedger {
         public String transfersText() { return decimalText(transfers); }
     }
 
-    static Map<String, MonthlyMovement> movements(List<Entry> entries, YearMonth month) {
-        var totals = new TreeMap<String, MonthlyMovement>();
-        var zero = new MonthlyMovement(BigDecimal.ZERO, BigDecimal.ZERO, BigDecimal.ZERO);
+    record MonthlyMovements(Map<String, MonthlyMovement> original, MonthlyMovement rubles) {}
+
+    static MonthlyMovements movements(List<Entry> entries, YearMonth month, Map<Long, Historical> historical) {
+        var original = new TreeMap<String, MonthlyMovement>();
+        var rubles = MonthlyMovement.ZERO;
         String prefix = month + "-";
         for (Entry entry : entries) {
             if (entry.date().startsWith(prefix)) {
-                totals.compute(entry.currency(), (currency, total) -> (total == null ? zero : total).add(entry));
+                var movement = MonthlyMovement.of(entry);
+                original.merge(entry.currency(), movement, MonthlyMovement::plus);
+                rubles = rubles.plus(movement.rubles(historical.get(entry.id()).rate()));
             }
         }
-        return totals;
+        return new MonthlyMovements(original, rubles);
     }
 
     private static String decimalText(BigDecimal amount) {

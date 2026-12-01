@@ -194,7 +194,9 @@ class InvestmentLedgerController {
             model.addAttribute("snapshotValue", currencies.closingValue(recordedMonth, snapshot.closingValue(),
                     currencies.closing(accountId, recordedMonth)));
         });
-        model.addAttribute("movements", InvestmentLedger.movements(entries, month));
+        var movements = InvestmentLedger.movements(entries, month, historical);
+        model.addAttribute("movements", movements.original());
+        model.addAttribute("rubMovement", movements.rubles());
         model.addAttribute("newFields", draftId == null && model.containsAttribute("draft")
                 ? model.getAttribute("draft") : Map.of("currency", "RUB"));
         return "investment-ledger";
