@@ -25,6 +25,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.regex.Pattern;
 import java.util.stream.Collectors;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
@@ -2307,6 +2308,25 @@ class MarchBudgetTest {
 
     private static MockMvc mockMvc(ConfigurableApplicationContext app) {
         return MockMvcBuilders.webAppContextSetup((GenericWebApplicationContext) app).build();
+    }
+
+    @Test
+    @ExtendWith(OutputCaptureExtension.class)
+    void yearSummarySelectsFiguresOnceWhenReportAndRollingWindowOverlap(CapturedOutput output) throws Exception {
+        var builder = reportTest("demo")
+                .properties("logging.level.org.springframework.jdbc.core.JdbcTemplate=DEBUG");
+        try (var app = startReportTest(builder, "2027-03")) {
+            int requestStart = output.getAll().length();
+            reviewPage(mockMvc(app), "/years/2027");
+
+            String requestLog = output.getAll().substring(requestStart);
+            var figuresSelect = Pattern.compile(
+                    "Executing prepared SQL statement \\[\\s*SELECT\\b[^\\]]*\\bFROM\\s+month_actuals\\b",
+                    Pattern.CASE_INSENSITIVE);
+            assertThat(figuresSelect.matcher(requestLog).results().count())
+                    .as("figures SELECTs for the Year Summary request")
+                    .isEqualTo(1L);
+        }
     }
 
     @Test

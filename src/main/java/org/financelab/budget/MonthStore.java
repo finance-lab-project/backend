@@ -4,6 +4,8 @@ import java.io.IOException;
 import java.math.BigDecimal;
 import java.math.BigInteger;
 import java.nio.charset.StandardCharsets;
+import java.sql.ResultSet;
+import java.sql.SQLException;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.temporal.ChronoUnit;
@@ -215,10 +217,11 @@ class MonthStore {
     public MonthBudget read(String owner, YearMonth month) {
         YearMonth current = period.current();
         plans.refreshForYear(owner, current);
-        return read(owner, month, current, true);
+        return read(owner, month, current, true, figures(owner, month));
     }
 
-    private MonthBudget read(String owner, YearMonth month, YearMonth current, boolean withBuffer) {
+    private MonthBudget read(String owner, YearMonth month, YearMonth current, boolean withBuffer,
+                             MonthBudget.Figures figures) {
         var terms = plans.terms(owner, month);
         var catalogue = month.isBefore(current) ? plans.terms(owner, current) : terms;
         var buffers = new HashMap<String, BigInteger>();
@@ -239,7 +242,7 @@ class MonthStore {
                         rs.getString("kind"), rs.getLong("plan"), rs.getLong("actual"),
                         rs.getBoolean("actual_recorded"), buffers.getOrDefault(rs.getString("category"), BigInteger.ZERO)))
                 .list();
-        return new MonthBudget(terms, figures(owner, month), categories);
+        return new MonthBudget(terms, figures, categories);
     }
 
     @Transactional
@@ -250,13 +253,22 @@ class MonthStore {
         YearMonth cutoff = current.isBefore(nextJanuary) ? current : nextJanuary;
         YearMonth averageStart = cutoff.minusMonths(12);
 
+        var figuresByMonth = new HashMap<YearMonth, MonthBudget.Figures>();
+        jdbc.sql(FIGURES_SQL + """
+                 AND (m.period BETWEEN ? AND ? OR m.period BETWEEN ? AND ?)
+                """).params(owner, january.toString(), january.withMonth(12).toString(),
+                        averageStart.toString(), cutoff.minusMonths(1).toString())
+                .query(rs -> {
+                    figuresByMonth.put(YearMonth.parse(rs.getString("period")), mapFigures(rs));
+                });
+
         var months = new ArrayList<YearReport.Month>(12);
         var categories = new LinkedHashMap<String, YearReport.Category>();
         var totals = YearReport.Actuals.ZERO;
         BigInteger investmentPlan = BigInteger.ZERO;
         for (int index = 0; index < 12; index++) {
             YearMonth month = january.plusMonths(index);
-            MonthBudget budget = read(owner, month, current, false);
+            MonthBudget budget = read(owner, month, current, false, figuresByMonth.getOrDefault(month, EMPTY_FIGURES));
             YearReport.Actuals actuals = YearReport.Actuals.from(budget);
             months.add(new YearReport.Month(month, actuals));
             totals = totals.plus(actuals);
@@ -309,7 +321,7 @@ class MonthStore {
         var spendingAverage = YearReport.Average.EMPTY;
         var averageMonths = new ArrayList<YearMonth>(12);
         for (YearMonth month = averageStart; month.isBefore(cutoff); month = month.plusMonths(1)) {
-            var figures = figures(owner, month);
+            var figures = figuresByMonth.getOrDefault(month, EMPTY_FIGURES);
             if (figures.incomeRecorded()) {
                 incomeAverage = incomeAverage.withMonth(BigInteger.valueOf(figures.income()));
             }
@@ -343,21 +355,28 @@ class MonthStore {
     }
 
     private MonthBudget.Figures figures(String owner, YearMonth month) {
-        return savedFigures(owner, month).orElse(new MonthBudget.Figures(0, 0, 0, false, false));
+        return savedFigures(owner, month).orElse(EMPTY_FIGURES);
     }
 
     Optional<MonthBudget.Figures> savedFigures(String owner, YearMonth month) {
-        // A legacy nonzero value proves entry. The monthly revision only proves a save occurred.
-        return jdbc.sql("""
-                SELECT m.income, m.contributions, m.revision,
-                       (m.income <> 0 OR coalesce(r.income_recorded, 0)) AS income_recorded,
-                       (m.contributions <> 0 OR coalesce(r.contributions_recorded, 0)) AS contributions_recorded
-                  FROM month_actuals m LEFT JOIN month_figure_recording r USING (owner, period)
-                 WHERE m.owner = ? AND m.period = ?
-                """).params(owner, month.toString())
-                .query((rs, i) -> new MonthBudget.Figures(rs.getLong(1), rs.getLong(2), rs.getLong(3),
-                        rs.getBoolean(4), rs.getBoolean(5)))
-                .optional();
+        return jdbc.sql(FIGURES_SQL + " AND m.period = ?").params(owner, month.toString())
+                .query((rs, i) -> mapFigures(rs)).optional();
+    }
+
+    // A legacy nonzero value proves entry. The monthly revision only proves a save occurred.
+    private static final String FIGURES_SQL = """
+            SELECT m.income, m.contributions, m.revision,
+                   (m.income <> 0 OR coalesce(r.income_recorded, 0)) AS income_recorded,
+                   (m.contributions <> 0 OR coalesce(r.contributions_recorded, 0)) AS contributions_recorded,
+                   m.period
+              FROM month_actuals m LEFT JOIN month_figure_recording r USING (owner, period)
+             WHERE m.owner = ?
+            """;
+    private static final MonthBudget.Figures EMPTY_FIGURES = new MonthBudget.Figures(0, 0, 0, false, false);
+
+    private static MonthBudget.Figures mapFigures(ResultSet rs) throws SQLException {
+        return new MonthBudget.Figures(rs.getLong(1), rs.getLong(2), rs.getLong(3),
+                rs.getBoolean(4), rs.getBoolean(5));
     }
 
     @Transactional

@@ -70,3 +70,21 @@ for (const mobile of [false, true]) {
         assert.ok(await page.locator('#month-form').isVisible());
     });
 }
+
+test('annual figures and rolling averages use their own reporting periods', async t => {
+    const page = await demoPage(t);
+    await signIn(page);
+
+    for (const [year, income, contributions] of [[2027, 250000n, 90000n], [2028, 0n, 0n]]) {
+        const response = await page.goto('/years/' + year);
+        assert.equal(response.status(), 200);
+        const amount = async selector => rubles(await page.locator(selector).innerText());
+        assert.equal(await amount('#year-income'), income);
+        assert.equal(await amount('#year-contributions'), contributions);
+        assert.equal(await amount('#average-income .average'), 100000n);
+        assert.equal(await amount('#average-contributions .average'), 40000n);
+        for (const field of ['income', 'contributions']) {
+            assert.equal(await page.locator('#average-' + field + ' small').innerText(), '2 из 12 мес.');
+        }
+    }
+});

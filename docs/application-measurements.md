@@ -54,3 +54,24 @@ The candidate job reported `errors-in-console` across all authenticated journeys
 The hosted test now reads the served robots policy and checks crawl permission for `/login` and `/privacy`. It also checks that Month, Year Summary, Investments and FIRE each declare `/favicon.svg` in the rendered page head. Local tests confirmed the crawl assertion rejects a blanket disallow and policies that block either route individually. The guest crawlability audit also checks the HTML indexing directive on every measured guest route.
 
 The [48-pass candidate at 2dbbdf99](https://github.com/finance-lab-project/finance-lab/actions/runs/46399121242/job/141780660462) measured eight routes on both profiles. Month, Year, Investments and FIRE each scored 100 for performance, accessibility and best practices, up from 96 for best practices. Privacy scored 100 in all four categories. Login scored 92 for accessibility because of touch target sizes. The landing page and demo each scored 91 for SEO because their descriptions were missing. The follow-up increases the sign-in link targets and adds localized descriptions. The audit checks both changes on every mobile and desktop pass. [Candidate artifact](https://github.com/finance-lab-project/finance-lab/actions/runs/46399121242/artifacts/15369414093)
+
+## Year Summary improvement (#103)
+
+The hosted synthetic run above identified Year Summary as the slowest screen by p95, at 20.163 ms (p50 15.624 ms). Inspection of `MonthStore.readYear` found one figures lookup per month for each of the 12 report months and each of the 12 rolling-average months. Some months occur in both sets. The hypothesis is that batching these lookups reduces JDBC statement and row-mapping overhead on the Year Summary request.
+
+Under the same synthetic March 2027 report input, the figures-query count goes from 24 to 1 per request. The new query fetches the union of both month ranges for the active owner and maps each stored month once. The Maven regression below requires exactly one figures SELECT in the JDBC log for the Year Summary request, whose annual and rolling periods overlap in January and February 2027. The browser regression checks annual income and contributions, rolling values and recorded-month counts, using an overlapping report year and a future report year with no annual figures.
+
+```sh
+mvn -Dtest=MarchBudgetTest#yearSummarySelectsFiguresOnceWhenReportAndRollingWindowOverlap test
+```
+
+The December 1 hosted runs used Temurin 25, Ubuntu 26.04 image `20261122.9.1`, the same seed and the same 20-journey workload. Each run completed all 140 requests. These were separate hosted machines. Release-window waiting and implementation time fall outside both HTTP measurement windows.
+
+| Year Summary run | Requests | Errors | p50 (ms) | p95 (ms) |
+| --- | ---: | ---: | ---: | ---: |
+| [Parent `7ad4180`](https://github.com/finance-lab-project/finance-lab/actions/runs/46614558408/job/142528151849) | 20 | 0 | 18.903 | 26.963 |
+| [Candidate `07d4d25`](https://github.com/finance-lab-project/finance-lab/actions/runs/46628069388/job/142574969817) | 20 | 0 | 26.709 | 32.356 |
+
+An isolated SQL check used one in-memory SQLite 3.54.0 connection on arm64 macOS with the repository schema, demo fixture and March 2027 reporting date. The queries from the two revisions returned identical figures for all 24 requested month slots for `owner-a`. SQLite statement tracing counted 24 queries before and one after. After 100 warm-ups per version, 2,000 paired runs alternated which version ran first. Median time for these lookups and mapping their results fell from 23.666 to 4.291 microseconds (p95 from 25.833 to 4.584). This check excludes JDBC, rendering and HTTP.
+
+The change reduced database work. End-to-end median and p95 both rose in the hosted comparison. Repeat paired HTTP samples on one runner before claiming a page latency improvement. If that result persists, profile the remaining per-month plan and category reads.
