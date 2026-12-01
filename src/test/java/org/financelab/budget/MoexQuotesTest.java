@@ -9,6 +9,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 import com.sun.net.httpserver.HttpExchange;
 import com.sun.net.httpserver.HttpServer;
 import java.io.IOException;
+import java.math.BigDecimal;
 import java.net.InetSocketAddress;
 import java.net.URI;
 import java.nio.charset.StandardCharsets;
@@ -16,6 +17,8 @@ import java.time.LocalDate;
 import java.util.List;
 import java.util.concurrent.atomic.AtomicInteger;
 import org.junit.jupiter.api.Test;
+import org.junit.jupiter.params.ParameterizedTest;
+import org.junit.jupiter.params.provider.ValueSource;
 import org.springframework.core.env.StandardEnvironment;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -79,7 +82,8 @@ class MoexQuotesTest {
                 });
         server.createContext("/iss/securities.json", exchange -> replyCounted(calls, exchange, """
                 {"securities":{"columns":["secid","isin"],"data":[
-                ["OTHER","XX0000000033"],["TESTB","XX0000000025"]]}}
+                ["OTHER","XX0000000033"],["TESTB","XX0000000025"],
+                ["SHARED","XX0000000017"],["SHARED","XX0000000025"]]}}
                 """));
         server.createContext("/iss/securities/TESTB.json", exchange -> replyCounted(calls, exchange, """
                 {"boards":{"columns":["secid","boardid","market","engine","is_primary","history_till"],
@@ -87,8 +91,8 @@ class MoexQuotesTest {
                 """));
         server.createContext("/iss/history/engines/stock/markets/bonds/boards/TQOB/securities/TESTB.json",
                 exchange -> replyCounted(calls, exchange, """
-                        {"history":{"columns":["TRADEDATE","CLOSE","FACEVALUE","FACEUNIT","ACCRUEDINT","CURRENCYID"],
-                        "data":[["2026-11-06",95.125,1000,"RUB",10.50,"SUR"]]},
+                        {"history":{"columns":["TRADEDATE","CLOSE","FACEVALUE","FACEUNIT","ACCRUEDINT","CURRENCYID","SECID"],
+                        "data":[["2026-11-06",95.125,1000,"RUB",10.50,"SUR","TESTB"]]},
                         "history.cursor":{"columns":["INDEX","TOTAL","PAGESIZE"],"data":[[0,1,100]]}}
                         """));
         server.start();
@@ -126,6 +130,16 @@ class MoexQuotesTest {
             assertEquals("1902.5", bond.cleanValue());
             assertEquals("1923.5", bond.value());
             assertEquals(19, calls.get());
+            var quoteDate = LocalDate.parse("2026-11-06");
+            var seen = new java.util.ArrayList<ExposureMappings.DatedTicker>();
+            var confirmed = provider.latest("XX0000000025", quoteDate, key -> {
+                seen.add(key);
+                return "XX0000000025";
+            });
+            assertEquals(List.of(new ExposureMappings.DatedTicker("TESTB", quoteDate)), seen);
+            assertEquals(new BigDecimal("95.125"), confirmed.price());
+            assertNull(provider.latest("XX0000000025", quoteDate, key -> "XX0000000017"));
+            assertNull(provider.latest("XX0000000025", quoteDate, key -> key.ticker()));
 
             assertAll("valuation refresh regressions",
                     () -> {
@@ -155,6 +169,15 @@ class MoexQuotesTest {
             revision.set(3);
             assertTrue(valuations.history("TEST", from, till).isEmpty());
 
+            var directoryDate = LocalDate.now(java.time.ZoneId.of("Europe/Moscow"));
+            int requestsBefore = calls.get();
+            assertNull(provider.stableInstrumentId(MoexQuotes.holdingKey("testb"), directoryDate.minusDays(1)));
+            assertEquals(requestsBefore, calls.get());
+            assertEquals("XX0000000025", provider.stableInstrumentId(MoexQuotes.holdingKey("testb"), directoryDate));
+            assertEquals("XX0000000025", provider.stableInstrumentId(MoexQuotes.holdingKey("xx0000000025"), directoryDate));
+            assertNull(provider.stableInstrumentId(MoexQuotes.holdingKey("test"), directoryDate));
+            assertEquals("SHARED", provider.stableInstrumentId(MoexQuotes.holdingKey("shared"), directoryDate));
+
             environment.setActiveProfiles("demo");
             int callsBeforeDemo = calls.get();
             var demo = new MarketValuations(false, environment, provider);
@@ -164,6 +187,95 @@ class MoexQuotesTest {
             assertEquals("Синтетические данные (формат MOEX)", positions.get(1).source());
             assertEquals("240", positions.get(1).value());
             assertEquals(callsBeforeDemo, calls.get());
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void valuesSecidOnlyCloseForAnUnambiguousListingAndRejectsReplacement(boolean reused) throws IOException {
+        String requested = "XX0000000017";
+        var closeDate = LocalDate.parse("2026-11-05");
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/iss/securities.json", exchange -> {
+            boolean tickerSearch = exchange.getRequestURI().getQuery().contains("q=TESTF");
+            String replacement = reused && tickerSearch ? ",[\"TESTF\",\"XX0000000025\"]" : "";
+            reply(exchange, 200, """
+                    {"securities":{"columns":["secid","isin"],"data":[["TESTF","XX0000000017"]%s]}}
+                    """.formatted(replacement));
+        });
+        server.createContext("/iss/securities/TESTF.json", exchange -> reply(exchange, 200, """
+                {"boards":{"columns":["secid","boardid","market","engine","is_primary","history_from",
+                "history_till","currencyid"],"data":[["TESTF","TQBR","shares","stock",1,
+                "2026-11-05","2026-11-06","SUR"]]}}
+                """));
+        String history = reused ? """
+                {"history":{"columns":["TRADEDATE","CLOSE","SECID","ISIN"],
+                "data":[["2026-11-06",4000,"TESTF","XX0000000025"],
+                        ["2026-11-05",20,"TESTF",null]]},
+                "history.cursor":{"columns":["INDEX","TOTAL","PAGESIZE"],"data":[[0,2,100]]}}
+                """ : """
+                {"history":{"columns":["TRADEDATE","CLOSE","SECID"],"data":[["2026-11-05",20,"TESTF"]]},
+                "history.cursor":{"columns":["INDEX","TOTAL","PAGESIZE"],"data":[[0,1,100]]}}
+                """;
+        server.createContext("/iss/history/engines/stock/markets/shares/boards/TQBR/securities/TESTF.json",
+                exchange -> reply(exchange, 200, history));
+        server.start();
+        try {
+            var provider = new MoexQuotes(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/iss/"));
+            for (int age : List.of(7, 8)) {
+                var quote = provider.latest(requested, closeDate.plusDays(age), ticker -> null);
+                if (reused) {
+                    assertNull(quote);
+                } else {
+                    assertEquals(requested, quote.instrument());
+                    assertEquals(closeDate, quote.tradeDate());
+                    assertEquals(new BigDecimal("20"), quote.price());
+                }
+            }
+        } finally {
+            server.stop(0);
+        }
+    }
+
+    @ParameterizedTest
+    @ValueSource(booleans = {false, true})
+    void selectsNewestEligibleCloseAcrossPrimaryBoards(boolean firstBoardHasClose) throws IOException {
+        String isin = "XX0000000017";
+        var date = LocalDate.parse("2026-11-06");
+        var server = HttpServer.create(new InetSocketAddress("127.0.0.1", 0), 0);
+        server.createContext("/iss/securities.json", exchange -> reply(exchange, 200, """
+                {"securities":{"columns":["secid","isin"],"data":[["TEST","XX0000000017"]]}}
+                """));
+        server.createContext("/iss/securities/TEST.json", exchange -> reply(exchange, 200, """
+                {"boards":{"columns":["secid","boardid","market","engine","is_primary","history_from",
+                "history_till","currencyid"],"data":[
+                ["TEST","FIRST","shares","stock",1,"2026-11-01","2026-11-06","RUB"],
+                ["TEST","SECOND","shares","stock",1,"2026-11-01","2026-11-07","RUB"]]}}
+                """));
+        String historyPath = "/iss/history/engines/stock/markets/shares/boards/";
+        server.createContext(historyPath + "FIRST/securities/TEST.json", exchange -> reply(exchange, 200, """
+                {"history":{"columns":["TRADEDATE","CLOSE","SECID","ISIN"],
+                "data":[["2026-11-04",%s,"TEST","XX0000000017"]]},
+                "history.cursor":{"columns":["INDEX","TOTAL","PAGESIZE"],"data":[[0,1,100]]}}
+                """.formatted(firstBoardHasClose ? "15" : "null")));
+        server.createContext(historyPath + "SECOND/securities/TEST.json", exchange -> reply(exchange, 200, """
+                {"history":{"columns":["TRADEDATE","CLOSE","SECID","ISIN"],"data":[
+                ["2026-11-05",20,"TEST","XX0000000017"],
+                ["2026-11-07",1000,"TEST","XX0000000017"]]},
+                "history.cursor":{"columns":["INDEX","TOTAL","PAGESIZE"],"data":[[0,2,100]]}}
+                """));
+        server.start();
+        try {
+            var provider = new MoexQuotes(URI.create("http://127.0.0.1:" + server.getAddress().getPort() + "/iss/"));
+            // Even a matching row ISIN cannot override conflicting evidence for its dated SECID.
+            assertNull(provider.latest(isin, date, key -> "XX0000000025"));
+            var quote = provider.latest(isin, date, ticker -> null);
+            assertEquals(isin, quote.instrument());
+            assertEquals(LocalDate.parse("2026-11-05"), quote.tradeDate());
+            assertEquals("SECOND", quote.board());
+            assertEquals(new BigDecimal("20"), quote.price());
         } finally {
             server.stop(0);
         }
