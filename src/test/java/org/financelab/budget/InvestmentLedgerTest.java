@@ -1,6 +1,7 @@
 package org.financelab.budget;
 
 import java.math.BigDecimal;
+import java.nio.file.Files;
 import java.nio.file.Path;
 import java.time.LocalDate;
 import java.time.YearMonth;
@@ -21,6 +22,7 @@ import org.springframework.ui.ExtendedModelMap;
 import org.springframework.web.context.support.GenericWebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.assertj.core.groups.Tuple.tuple;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -29,6 +31,47 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
 
 class InvestmentLedgerTest {
     @TempDir Path directory;
+
+    @Test
+    void ownerImportUsesConfiguredCatalogueAndPreservesAsOfHoldings() throws Exception {
+        Path catalogue = directory.resolve("instruments.tsv");
+        Files.writeString(catalogue, """
+                SYN-A\tXX0000000017
+                SYN-X\tXX0000000025
+                SYN-X\tXX0000000033
+                """);
+        try (var app = start(false, catalogue.toString())) {
+            String owner = "owner-a";
+            YearMonth sellMonth = YearMonth.of(2026, 11);
+            YearMonth buyMonth = sellMonth.minusMonths(1);
+            var accounts = app.getBean(InvestmentStore.class);
+            accounts.addAccount(owner, "Synthetic brokerage");
+            long id = accounts.read(owner, sellMonth).getFirst().id();
+            String importPath = "/investments/" + sellMonth + "/accounts/" + id + "/ledger/import";
+            String excluded = "other\t2026-11-21\tBUY\tSYN-X\t3\t90\tRUB";
+            var mvc = mvc(app);
+            for (String row : List.of("buy\t2026-10-10\tBUY\tsyn-a\t2\t100\tRUB",
+                    "sell\t2026-11-20\tSELL\tXX0000000017\t1\t120\tRUB", excluded)) {
+                mvc.perform(post(importPath).principal(() -> owner).param("row", row))
+                        .andExpect(status().isFound());
+            }
+
+            var ledger = app.getBean(InvestmentLedger.class);
+            assertThat(ledger.importedTrades(owner, id)).extracting(InvestmentLedger.ImportedTrade::reason)
+                    .containsExactly("ambiguous", "accepted", "accepted");
+            assertThat(ledger.importedTrades(owner, id).getFirst().sourceRow()).isEqualTo(excluded);
+            assertThat(ledger.read(owner, id)).hasSize(2);
+            assertThat(ledger.read(owner, id).getFirst().cashChange()).isEqualTo("120");
+            var valuations = new MarketValuations(true, app.getEnvironment(), app.getBean(MoexQuotes.class));
+            var overview = new InvestmentOverview(ledger, valuations, app.getBean(BudgetPeriod.class));
+            assertThat(overview.forMonth(owner, id, buyMonth).holdings())
+                    .extracting(MarketValuations.Position::instrument, MarketValuations.Position::units)
+                    .containsExactly(tuple("XX0000000017", "2"));
+            assertThat(overview.forMonth(owner, id, sellMonth).holdings())
+                    .extracting(MarketValuations.Position::instrument, MarketValuations.Position::units)
+                    .containsExactly(tuple("XX0000000017", "1"));
+        }
+    }
 
     @Test
     void manualTradeSurvivesRestartAndEditUpdatesOnlyItsOwnRow() throws Exception {
@@ -287,11 +330,16 @@ class InvestmentLedgerTest {
     }
 
     private GenericWebApplicationContext start(boolean syntheticCatalogue) {
+        return start(syntheticCatalogue, "");
+    }
+
+    private GenericWebApplicationContext start(boolean syntheticCatalogue, String catalogueFile) {
         return (GenericWebApplicationContext) new SpringApplicationBuilder(FinanceLabApplication.class)
                 .profiles("fixture").contextFactory(webType -> new GenericWebApplicationContext(new MockServletContext()))
                 .run("--spring.datasource.url=jdbc:sqlite:" + directory.resolve("ledger.sqlite"),
                         "--budget.owner-a-password=fixture-owner-a", "--budget.owner-b-password=fixture-owner-b",
                         "--budget.instrument-catalogue.synthetic=" + syntheticCatalogue,
+                        "--BUDGET_TRADE_IMPORT_CATALOGUE_FILE=" + catalogueFile,
                         "--spring.main.banner-mode=off", "--logging.level.root=WARN");
     }
 

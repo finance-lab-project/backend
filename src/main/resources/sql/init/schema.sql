@@ -228,6 +228,18 @@ CREATE TABLE IF NOT EXISTS investment_transaction (
 CREATE INDEX IF NOT EXISTS investment_transaction_account_date
     ON investment_transaction (account_id, operation_date DESC, id DESC);
 
+CREATE TABLE IF NOT EXISTS investment_trade_import (
+    id INTEGER PRIMARY KEY,
+    account_id INTEGER NOT NULL REFERENCES investment_account(id),
+    source_key TEXT NOT NULL,
+    source_row TEXT NOT NULL,
+    reason TEXT NOT NULL,
+    transaction_id INTEGER UNIQUE REFERENCES investment_transaction(id)
+);
+
+CREATE UNIQUE INDEX IF NOT EXISTS investment_trade_import_accepted_key
+    ON investment_trade_import (account_id, source_key) WHERE reason = 'accepted';
+
 CREATE TABLE IF NOT EXISTS fx_publication (
     effective_date TEXT PRIMARY KEY,
     usd TEXT NOT NULL,

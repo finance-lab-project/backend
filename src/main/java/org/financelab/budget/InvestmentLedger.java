@@ -125,6 +125,7 @@ class InvestmentLedger {
     record Historical(ExchangeRates.Rate rate, BigDecimal total) {}
 
     record Opening(LocalDate date, long value) {}
+    record ImportedTrade(String sourceRow, String reason, long transactionId) {}
     record OverviewHistory(List<Entry> entries, LocalDate latestOpening, boolean unknownOpeningComposition) {}
     record IncomeKey(long accountId, YearMonth month) {}
     record Payout(BigDecimal rubles) {
@@ -244,6 +245,44 @@ class InvestmentLedger {
 
     @Transactional
     boolean add(String owner, long accountId, Entry entry, ExchangeRates.Rate rate) {
+        return insert(owner, accountId, entry, rate).isPresent();
+    }
+
+    List<ImportedTrade> importedTrades(String owner, long accountId) {
+        return jdbc.sql("""
+                SELECT i.source_row, i.reason, COALESCE(i.transaction_id, 0)
+                  FROM investment_trade_import i JOIN investment_account a ON a.id = i.account_id
+                 WHERE a.owner = ? AND a.id = ? ORDER BY i.id DESC
+                """).params(owner, accountId)
+                .query((rs, index) -> new ImportedTrade(rs.getString(1), rs.getString(2), rs.getLong(3))).list();
+    }
+
+    @Transactional
+    boolean importTrade(String owner, long accountId, String key, String row, String reason,
+                        Entry entry, ExchangeRates.Rate rate) {
+        var source = jdbc.sql("""
+                INSERT INTO investment_trade_import (account_id, source_key, source_row, reason)
+                SELECT a.id, :key, :row,
+                       CASE WHEN EXISTS (
+                           SELECT 1 FROM investment_trade_import i
+                            WHERE i.account_id = a.id AND i.source_key = :key AND i.reason = 'accepted'
+                       ) THEN 'duplicate' ELSE :reason END
+                  FROM investment_account a WHERE a.owner = :owner AND a.id = :accountId
+                RETURNING id, reason
+                """).param("key", key).param("row", row).param("reason", reason)
+                .param("owner", owner).param("accountId", accountId)
+                .query((rs, index) -> Map.entry(rs.getLong(1), rs.getString(2))).optional();
+        if (source.isEmpty()) return false;
+        var imported = source.get();
+        if (imported.getValue().equals("accepted")) {
+            long transactionId = insert(owner, accountId, entry, rate).orElseThrow();
+            jdbc.sql("UPDATE investment_trade_import SET transaction_id = ? WHERE id = ?")
+                    .params(transactionId, imported.getKey()).update();
+        }
+        return true;
+    }
+
+    private Optional<Long> insert(String owner, long accountId, Entry entry, ExchangeRates.Rate rate) {
         var id = bind(jdbc.sql("""
                 INSERT INTO investment_transaction
                     (operation_date, type, instrument, units, unit_price, amount, currency, fee, account_id)
@@ -252,7 +291,7 @@ class InvestmentLedger {
                 RETURNING id
                 """), owner, accountId, entry).query(Long.class).optional();
         id.ifPresent(transaction -> saveRate(transaction, rate));
-        return id.isPresent();
+        return id;
     }
 
     @Transactional
@@ -263,6 +302,7 @@ class InvestmentLedger {
                     unit_price = :unitPrice, amount = :amount, currency = :currency, fee = :fee
                 WHERE id = :id AND account_id = :accountId
                   AND EXISTS (SELECT 1 FROM investment_account WHERE id = :accountId AND owner = :owner)
+                  AND NOT EXISTS (SELECT 1 FROM investment_trade_import WHERE transaction_id = :id)
                 """), owner, accountId, entry).param("id", entry.id()).update() == 1;
         if (updated) saveRate(entry.id(), rate);
         return updated;

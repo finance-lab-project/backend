@@ -11,6 +11,7 @@ import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
+import java.util.stream.Collectors;
 import org.financelab.budget.InvestmentLedger.Entry;
 import org.financelab.budget.InvestmentLedger.Type;
 import org.springframework.format.annotation.DateTimeFormat;
@@ -156,6 +157,51 @@ class InvestmentLedgerController {
         return "redirect:" + path + "#opening-position";
     }
 
+    @PostMapping("/import")
+    String importTrade(Principal principal, @PathVariable @DateTimeFormat(pattern = "uuuu-MM") YearMonth month,
+                       @PathVariable long accountId, @RequestParam("row") String row) {
+        String owner = PilotIdentity.ownerId(principal);
+        String path = path(month, accountId);
+        ledger.accountName(owner, accountId).orElseThrow(InvestmentLedgerController::notFound);
+        var lines = row.lines().limit(2).toList();
+        String[] columns = (lines.isEmpty() ? "" : lines.getFirst()).split("\t", -1);
+        String key = columns[0].strip();
+        Entry entry = lines.size() == 1 ? parseImportedTrade(columns, key) : null;
+        String reason = "incomplete";
+        ExchangeRates.Rate rate = null;
+        if (entry != null) {
+            List<String> matches = null;
+            try {
+                matches = catalogue.exactMatches(entry.instrument());
+            } catch (ResponseStatusException unavailable) {
+                if (unavailable.getStatusCode() != HttpStatus.SERVICE_UNAVAILABLE) throw unavailable;
+            }
+            if (matches == null) reason = "catalogue-unavailable";
+            else if (matches.isEmpty()) reason = "unknown";
+            else if (matches.size() > 1) reason = "ambiguous";
+            else {
+                reason = "accepted";
+                entry = new Entry(0, entry.date(), entry.type(), matches.getFirst(), entry.units(),
+                        entry.unitPrice(), entry.amount(), entry.currency(), entry.fee());
+                rate = rates.applicable(entry.currency(), LocalDate.parse(entry.date()));
+            }
+        }
+        if (!ledger.importTrade(owner, accountId, key, row, reason, entry, rate)) throw notFound();
+        return "redirect:" + path + "#trade-import";
+    }
+
+    private static Entry parseImportedTrade(String[] columns, String key) {
+        if (key.isEmpty() || columns.length < 7 || columns.length > 8) return null;
+        try {
+            Entry entry = parse(0, Map.of("date", columns[1], "type", columns[2], "instrument", columns[3],
+                    "units", columns[4], "unitPrice", columns[5], "currency", columns[6],
+                    "fee", columns.length == 8 ? columns[7] : ""));
+            return entry.type().trade() ? entry : null;
+        } catch (IllegalArgumentException invalid) {
+            return null;
+        }
+    }
+
     private String view(String owner, YearMonth month, long accountId, Model model) {
         String path = path(month, accountId);
         var name = ledger.accountName(owner, accountId).orElseThrow(InvestmentLedgerController::notFound);
@@ -172,6 +218,10 @@ class InvestmentLedgerController {
         model.addAttribute("stockRefresh", stockRefreshes.saved(accountId));
         model.addAttribute("types", Type.values());
         model.addAttribute("entries", entries);
+        var imports = ledger.importedTrades(owner, accountId);
+        model.addAttribute("tradeImports", imports);
+        model.addAttribute("importedEntryIds", imports.stream().map(InvestmentLedger.ImportedTrade::transactionId)
+                .filter(id -> id != 0).collect(Collectors.toSet()));
         var historical = new LinkedHashMap<Long, InvestmentLedger.Historical>();
         var totals = new LinkedHashMap<String, BigDecimal>();
         BigDecimal total = BigDecimal.ZERO;

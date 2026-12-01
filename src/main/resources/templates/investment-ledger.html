@@ -125,6 +125,22 @@
             <form th:replace="~{investment-transaction-form :: editor(
                        ${ledgerPath}, ${ledgerPath + '/instruments'}, ${newFields}, #{ledger.add})}"></form>
         </section>
+        <section aria-labelledby="trade-import">
+            <h2 id="trade-import" th:text="#{ledger.import-title}"></h2>
+            <form th:action="@{${ledgerPath + '/import'}}" method="post">
+                <label for="import-trade-row" th:text="#{ledger.import-row}"></label>
+                <p id="import-trade-format" class="hint" th:text="#{ledger.import-format}"></p>
+                <textarea id="import-trade-row" name="row" rows="2" required
+                          aria-describedby="import-trade-format"></textarea>
+                <button type="submit" th:text="#{ledger.import-submit}"></button>
+            </form>
+            <ul th:unless="${tradeImports.isEmpty()}">
+                <li th:each="imported : ${tradeImports}" th:attr="data-import-status=${imported.reason()}">
+                    <strong th:text="${#messages.msg('ledger.import-status.' + imported.reason())}"></strong>
+                    <pre class="imported-trade-row" th:text="${imported.sourceRow()}"></pre>
+                </li>
+            </ul>
+        </section>
         <section aria-labelledby="market-valuations-title">
             <h2 id="market-valuations-title" th:text="#{ledger.market-value}">Рыночная оценка позиций</h2>
             <div id="market-valuations"
@@ -167,11 +183,14 @@
                     <span data-cash-change th:text="|${entry.cashChange()} ${entry.currency()}|"></span>
                     <span data-historical-rub th:text="${historical.get(entry.id()).total() == null ? #messages.msg('fx.no-stored-rate') :
                           @rubles.display(historical.get(entry.id()).total()) + ' · ' + @fxDisplay.rate(historical.get(entry.id()).rate())}"></span>
-                    <span>· <span th:text="#{ui.edit}">Редактировать</span></span>
+                    <span th:unless="${importedEntryIds.contains(entry.id())}">· <span th:text="#{ui.edit}">Редактировать</span></span>
                 </summary>
-                <form th:replace="~{investment-transaction-form :: editor(
+                <a th:if="${importedEntryIds.contains(entry.id())}" href="#trade-import" th:text="#{ledger.import-title}"></a>
+                <th:block th:unless="${importedEntryIds.contains(entry.id())}">
+                    <form th:replace="~{investment-transaction-form :: editor(
                            ${ledgerPath + '/' + entry.id()}, ${ledgerPath + '/instruments'},
                            ${draftId == entry.id() ? draft : entry.fields()}, #{ui.save})}"></form>
+                </th:block>
             </details>
         </section>
     </main>

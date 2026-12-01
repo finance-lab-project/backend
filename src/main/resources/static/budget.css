@@ -187,3 +187,8 @@ input[aria-invalid="true"] { border-color: var(--error); }
     align-items: center;
     min-height: 44px;
 }
+
+.imported-trade-row {
+    white-space: pre-wrap;
+    overflow-wrap: anywhere;
+}
