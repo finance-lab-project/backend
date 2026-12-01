@@ -69,6 +69,7 @@ start_app() {
 }
 
 start_app fixture 18766
+bash ops/monitoring/staging.sh
 node --test src/test/fixture/contributor-package.test.cjs | tee "$evidence_dir/contributor-fixture.tap"
 test -s "$BUDGET_DB"
 kill "$app_pid"
