@@ -76,12 +76,12 @@ class SprintTests(unittest.TestCase):
             (sha, worker.REVIEWER, "CHANGES_REQUESTED", summary, False),
         ]:
             with self.subTest(actor=actor, sha=review_sha, decision=decision, body=body):
-                state = {"review": {"sha": sha, "decision": "approve", "summary": summary}}
+                state = {"spec": "synthetic", "review": {"sha": sha, "decision": "approve", "summary": summary}}
                 review = [{"commit_id": review_sha, "user": {"login": actor}, "state": decision, "body": body}]
                 with patch.object(worker, "api", side_effect=[[pr], {"behind_by": 0}]), \
                         patch.object(worker, "ci", return_value=("passed", "")), \
                         patch.object(worker, "gh", return_value=json.dumps([review])) as gh, \
-                        patch.object(worker, "record") as record:
+                        patch.object(worker, "save"), patch.object(worker, "record") as record:
                     worker.advance({"number": 90}, state, lambda: None, Mock())
                     commands = [call.args for call in gh.call_args_list]
                     self.assertEqual(any(cmd[:2] == ("pr", "merge") for cmd in commands), merge)

@@ -4,6 +4,8 @@ import json
 import subprocess
 import sys
 
+from owner_notifications import notice_kind
+
 PROJECT = "11"
 MARKER = "<!-- finance-lab:sprint-controller-status -->"
 COLUMNS = {
@@ -42,6 +44,9 @@ def transition(state, stage, reason, action, persist, pr_url=None, issue=None):
     state["progress"] = dict(values, actor="Finance Lab sprint controller",
                              at=dt.datetime.now(dt.timezone.utc).isoformat(timespec="seconds"),
                              delivered=[])
+    notice = notice_kind(stage, old.get("stage"))
+    if notice:
+        state["progress"]["notice"] = notice
     persist()
 
 

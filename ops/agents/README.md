@@ -72,3 +72,20 @@ Older installations have only the last transition until the updated worker is in
 The heartbeat records poll starts. After three missed five-minute intervals it shows as
 stale. A long run or sleeping Mac can delay a poll. Issue timestamps independently show the
 last transition. The view runs locally using the existing account and repository.
+
+### Owner notifications on the worker Mac
+
+After the updated worker is installed, its normal poll requests a Notification Center
+banner for review readiness, completion, a verification request, or a blocker needing
+attention. The notice includes the issue, available PR, outcome, responsible party
+and next action. Editing a blocked issue's title or body is the existing owner-response
+path. The controller requeues it and clears its old prompt. If another transition has
+already replaced a notice in the same poll, its banner points to the issue for the
+current action.
+
+Read current notices, including completed issues, with
+`python3 ops/agents/owner_view.py --notifications`. The existing `--timeline N`
+view retains earlier transitions. Delivery uses the Mac's existing notification
+settings. A checkpoint reserves one banner attempt before invoking Notification
+Center. A crash or suppressed banner can leave only the durable notice in the
+local inbox. Replaying a checkpoint does not send another banner.

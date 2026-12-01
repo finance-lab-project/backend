@@ -12,6 +12,7 @@ import sys
 import tempfile
 from pathlib import Path
 
+import owner_notifications
 from board_status import deliver, previous_blocker, transition
 from subscription import OwnerAction, Waiting, agent, authenticated_cli, preflight
 
@@ -253,6 +254,7 @@ def check_main(issue, state, persist, report, pr):
 
 
 def reconcile_completion(receipt):
+    """Return the issue number when its intake snapshot can no longer be used."""
     pending = json.loads(receipt.read_text())
     number = pending["number"]
     path = ROOT / f"{number}.json"
@@ -262,15 +264,25 @@ def reconcile_completion(receipt):
     if (digest != pending["spec"] or state.get("spec") != digest
             or live["state_reason"] == "not_planned"):
         receipt.unlink()
-        return
+        return number
     if live["state"] != "closed":
         return
+    if "pull" in pending:
+        pr = api(endpoint(f"pulls/{pending['pull']}"))
+        if (live["state_reason"] != "completed" or pr["head"]["sha"] != pending["sha"]
+                or pr["base"]["ref"] != BASE or pr["head"]["ref"] != f"sprint/issue-{number}"
+                or pr["state"] == "closed" and not pr["merged"]):
+            receipt.unlink()
+            return number
+        if not pr["merged"]:
+            return number
     def persist():
         save(path, state)
     transition(state, "done", pending["evidence"], "Completed on main.", persist, state.get("pr_url"), number)
     deliver(state, persist, gh, REPO, OWNER, number)
     if set(state["progress"]["delivered"]) == {"board", "comment"}:
         receipt.unlink()
+    return number
 
 
 def update_branch(pr):
@@ -352,6 +364,10 @@ def advance(issue, state, persist, report):
                 if pr.get("mergeable_state") == "behind":
                     update_branch(pr)
                     return
+                # The issue may disappear from intake before the merge call returns.
+                save(ROOT / f"completion-{number}.json",
+                     {"number": number, "spec": state["spec"], "pull": pr["number"], "sha": sha,
+                      "evidence": f"PR #{pr['number']} merged the independently reviewed revision {sha}."})
                 if not pr.get("auto_merge"):
                     gh("pr", "merge", str(pr["number"]), "-R", REPO, "--squash", "--auto", "--match-head-commit", sha)
                 return
@@ -529,8 +545,8 @@ def tick():
         return
     if api("user")["login"] != OWNER:
         raise OwnerAction("The Mac GitHub identity must be " + OWNER)
-    for receipt in receipts:
-        reconcile_completion(receipt)
+    reconciled = {reconcile_completion(receipt) for receipt in receipts}
+    items = [issue for issue in items if issue["number"] not in reconciled]
     active = ROOT / "active.json"
     current = json.loads(active.read_text()) if active.exists() else None
     items.sort(key=lambda i: i["number"] != current)
@@ -627,7 +643,11 @@ def main():
         except BlockingIOError:
             return
         save(ROOT / "heartbeat.json", {"at": dt.datetime.now(dt.timezone.utc).isoformat()})
-        tick()
+        try:
+            tick()
+        finally:
+            if sys.platform == "darwin":
+                owner_notifications.dispatch(ROOT, REPO, save)
 
 
 if __name__ == "__main__":

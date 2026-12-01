@@ -4,6 +4,7 @@ import datetime as dt
 import json
 import re
 
+import owner_notifications
 import board_status
 import worker
 
@@ -126,8 +127,13 @@ def render(root, numbers, now, timeline=None, lanes=None, published=None):
 
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("--timeline", type=int, help="View retained reports for one issue")
+    modes = parser.add_mutually_exclusive_group()
+    modes.add_argument("--notifications", action="store_true", help="Read current owner notices on this Mac")
+    modes.add_argument("--timeline", type=int, help="View retained reports for one issue")
     args = parser.parse_args()
+    if args.notifications:
+        owner_notifications.show_inbox(worker.ROOT, worker.REPO)
+        return
     lanes = {}
     published = {}
     if args.timeline is None:
