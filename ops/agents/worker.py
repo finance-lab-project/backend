@@ -206,6 +206,7 @@ def check_main(issue, state, persist, report, pr):
                            "For changes identify the smallest failing or missing test and the expected result; "
                            "use ci_required for missing runner capability, blocked for a product decision.\n"
                            + issue["title"] + "\n" + issue["body"], ["decision", "summary"], False,
+                           measurement=(ROOT / "runs.sqlite", number, "main-review", state.get("spec", "") + ":" + sha, False),
                            on_ready=lambda: report("review", f"Independently checking main at {sha}.",
                                                    "Check evidence for every acceptance example."))
         state["main_review"] = dict(review, sha=sha, ci=url)
@@ -393,7 +394,8 @@ def advance(issue, state, persist, report):
             open_pr(number, branch)
             return
         git(checkout, "checkout", "-q", "-B", branch, "origin/" + (branch if pr else BASE))
-        if sha and git(checkout, "rev-parse", "HEAD") != sha:
+        checkout_sha = git(checkout, "rev-parse", "HEAD")
+        if sha and checkout_sha != sha:
             return
         snapshot(checkout, work)
         spec = f"Issue #{number}: {issue['title']}\n{issue['body']}\n"
@@ -406,7 +408,9 @@ def advance(issue, state, persist, report):
                            "Use ci_required for a missing hosted check or runner capability. "
                            "If a runnable assertion is missing, request changes and specify the scenario. "
                            "Local network, socket or browser restrictions do not require owner action.\n" + verified + "\n" + spec + "\nDIFF\n" + changed,
-                           ["decision", "summary"], False, on_ready=lambda: report(
+                           ["decision", "summary"], False,
+                           measurement=(ROOT / "runs.sqlite", number, "pr-review", state.get("spec", "") + ":" + sha, False),
+                           on_ready=lambda: report(
                                "review", "CI passed; independent review is running.",
                                "The reviewer checks this revision.", pr["html_url"]))
             if review["decision"] == "ci_required":
@@ -433,7 +437,10 @@ def advance(issue, state, persist, report):
                        "src/test/browser/*.test.cjs and src/test/lighthouse/*.test.cjs with a synthetic demo. "
                        "Keep the configured versions. Return blocked for ambiguous requirements or changes "
                        "to the delivery system.\n" + spec + "\nFeedback:\n" + feedback,
-                       ["decision", "summary"], True, on_ready=lambda: report(
+                       ["decision", "summary"], True,
+                       measurement=(ROOT / "runs.sqlite", number, "implementation",
+                                    state.get("spec", "") + ":" + checkout_sha, bool(feedback or specialist)),
+                       on_ready=lambda: report(
                            "working", "The product worker is implementing the issue.",
                            "The worker implements and tests the acceptance examples."))
         if result["decision"] == "blocked":

@@ -22,8 +22,9 @@ class HostedVerificationTests(unittest.TestCase):
                 patch.object(worker, "api", return_value=[]), patch.object(worker, "git", side_effect=git), \
                 patch.object(worker, "gh"), patch.object(worker, "snapshot"), patch.object(worker, "apply_edits") as apply, \
                 patch.object(worker, "open_pr") as pr, patch.object(worker, "agent", return_value={
-                    "decision": decision, "summary": "Browser needs hosted execution"}):
+                    "decision": decision, "summary": "Browser needs hosted execution"}) as agent:
             worker.advance(issue, {}, Mock(), Mock())
+            self.assertEqual(":" + "a" * 40, agent.call_args.kwargs["measurement"][3])
             apply.assert_called_once()
             pr.assert_called_once_with(82, "sprint/issue-82")
         self.assertIn(("push", "origin", "HEAD:refs/heads/sprint/issue-82"), commands)

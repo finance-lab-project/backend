@@ -89,3 +89,42 @@ view retains earlier transitions. Delivery uses the Mac's existing notification
 settings. A checkpoint reserves one banner attempt before invoking Notification
 Center. A crash or suppressed banner can leave only the durable notice in the
 local inbox. Replaying a checkpoint does not send another banner.
+
+### Private monthly operating report
+
+Run this on the worker Mac with a private copy of the latest Yandex Cloud Billing
+resource-detail CSV for the period. Use a single complete export snapshot, including
+any corrections. Restrict its folder ID to the Finance Lab project. Keep inputs and
+output outside the checkout, shared artifacts and public issues.
+
+```sh
+umask 077
+python3 ops/agents/operating_report.py --month 2026-11 --folder "$project_folder" \
+  --billing-csv "$private_resource_csv" > "$private_report"
+```
+
+Cloud rows use the export's Moscow charge date, resource ID and currency. Known net
+charges sum `cost + credit` using decimal arithmetic. Credits already include the
+individual discount components. A null resource represents folder-level or unattributed
+charges. Missing or invalid amounts count as incomplete rows and the known total covers
+only rows with both amounts. An empty list means no matching records. The report
+reflects the supplied export, which can be revised before the billing period settles.
+[Provider CSV schema](https://yandex.cloud/en/docs/billing/operations/get-folder-report#format)
+and [expense definition](https://yandex.cloud/en/docs/billing/usage/api-ref/grpc/ConsumptionCore/getResourceUsageReport).
+
+After the updated worker is installed, each issue-scoped Codex invocation records its
+start, role, result and elapsed seconds in the worker's private `runs.sqlite`.
+The original allowance preflight still runs before a model invocation. A poll that
+waits for allowance, GitHub or CI uses no model and contributes no run. A retry is
+another invocation for the same issue, role, specification and target revision.
+Repairs count implementation calls with repair feedback or a specialist assignment.
+A repair on a new revision can be its first invocation. These counts overlap.
+
+Usage is attributed only from that invocation's completed-turn events. Per-field
+sample counts distinguish observed zero, missing and known totals. Failed invocations
+have unknown token totals. A killed worker can leave a started run with unknown
+duration and result. The ledger contains no prompts, answers or provider credentials.
+It covers the installed product worker from installation onward. Other executors,
+older sessions and aggregate account limits cannot supply per-issue token counts.
+Included-subscription usage has no inferred per-token charge and is reported separately
+from cloud expense. Use `--runs PATH` to select another private copy of the ledger.

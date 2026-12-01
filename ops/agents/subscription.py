@@ -5,6 +5,11 @@ import shutil
 import subprocess
 import tempfile
 import threading
+import time
+import sqlite3
+import sys
+
+from operating_report import begin_run, end_run, turn_tokens
 from pathlib import Path
 
 
@@ -84,7 +89,7 @@ def preflight():
             proc.kill()
 
 
-def agent(workspace, prompt, schema, writable, on_ready=None):
+def agent(workspace, prompt, schema, writable, on_ready=None, measurement=None):
     preflight()
     fields = {name: {"type": "string"} for name in schema}
     if not writable:
@@ -101,12 +106,30 @@ def agent(workspace, prompt, schema, writable, on_ready=None):
                "--ephemeral", "--output-schema", str(spec), "-o", str(output), "-"]
         if on_ready:
             on_ready()
-        result = subprocess.run(cmd, input=prompt, cwd=workspace, env=environment(),
-                                stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
-                                text=True, timeout=1800)
-        if result.returncode or not output.is_file():
-            raise Waiting("Codex stopped before producing a decision")
-        message = json.loads(output.read_text())
-        if message.get("decision") not in fields["decision"]["enum"] or not message.get("summary", "").strip():
-            raise Waiting("Codex returned an incomplete decision")
-        return message
+        run = None
+        if measurement:
+            try:
+                run = begin_run(*measurement)
+            except (sqlite3.Error, OSError):
+                print("Run measurement unavailable.", file=sys.stderr)
+        cmd.insert(cmd.index("exec") + 1, "--json")
+        started = time.monotonic()
+        status, tokens = "failed", (None, None)
+        try:
+            with tempfile.TemporaryFile() as events:
+                result = subprocess.run(cmd, input=prompt, cwd=workspace, env=environment(),
+                                        stdout=events, stderr=subprocess.DEVNULL, text=True, timeout=1800)
+                if result.returncode or not output.is_file():
+                    raise Waiting("Codex stopped before producing a decision")
+                tokens = turn_tokens(events)
+            message = json.loads(output.read_text())
+            if message.get("decision") not in fields["decision"]["enum"] or not message.get("summary", "").strip():
+                raise Waiting("Codex returned an incomplete decision")
+            status = "completed"
+            return message
+        finally:
+            if run is not None:
+                try:
+                    end_run(measurement[0], run, status, time.monotonic() - started, tokens)
+                except (sqlite3.Error, OSError):
+                    print("Run completion measurement unavailable.", file=sys.stderr)
