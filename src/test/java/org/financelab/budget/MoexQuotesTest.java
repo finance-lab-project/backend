@@ -144,6 +144,17 @@ class MoexQuotesTest {
                         assertTrue(older.stale());
                     });
 
+            revision.set(2);
+            var from = LocalDate.parse("2026-11-01");
+            var till = LocalDate.parse("2026-11-06");
+            var history = valuations.history("TEST", from, till);
+            assertEquals(List.of("2026-11-03", "2026-11-05", "2026-11-06"),
+                    history.keySet().stream().map(LocalDate::toString).toList());
+            assertEquals(List.of("120", "125", "130"),
+                    history.values().stream().map(quote -> quote.price().toPlainString()).toList());
+            revision.set(3);
+            assertTrue(valuations.history("TEST", from, till).isEmpty());
+
             environment.setActiveProfiles("demo");
             int callsBeforeDemo = calls.get();
             var demo = new MarketValuations(false, environment, provider);

@@ -8,6 +8,9 @@ import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.NavigableMap;
+import java.util.TreeMap;
+import java.util.function.Function;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
@@ -20,6 +23,16 @@ class MarketValuations {
     private static final int STALE_AFTER_DAYS = 7;
     private static final String SYNTHETIC_SOURCE = "Синтетические данные (формат MOEX)";
     private static final List<Quote> DEMO_QUOTES = List.of(
+            new Quote("DRAWDEMO", LocalDate.of(2026, 11, 26), "DEMO-S", "RUB",
+                    new BigDecimal("120"), null, null),
+            new Quote("DRAWDEMO", LocalDate.of(2026, 11, 27), "DEMO-S", "RUB",
+                    new BigDecimal("108"), null, null),
+            new Quote("DRAWDEMO", LocalDate.of(2027, 1, 28), "DEMO-S", "RUB",
+                    new BigDecimal("110"), null, null),
+            new Quote("FXSWITCH", LocalDate.of(2026, 11, 26), "DEMO-S", "RUB",
+                    new BigDecimal("100"), null, null),
+            new Quote("FXSWITCH", LocalDate.of(2026, 11, 27), "DEMO-S", "USD",
+                    BigDecimal.ONE, null, null),
             new Quote("FXDEMO", LocalDate.of(2026, 11, 27), "DEMO-S", "USD",
                     new BigDecimal("60"), null, null),
             new Quote("XX0000000017", LocalDate.of(2026, 11, 26), "DEMO-S", "RUB",
@@ -28,6 +41,10 @@ class MarketValuations {
                     new BigDecimal("120"), null, null),
             new Quote("XX0000000025", LocalDate.of(2026, 11, 27), "DEMO-B", "RUB",
                     new BigDecimal("95"), new BigDecimal("1000"), new BigDecimal("10")));
+
+    static LocalDate firstStaleDate(LocalDate quoteDate) {
+        return quoteDate.plusDays(STALE_AFTER_DAYS + 1);
+    }
 
     record Quote(String instrument, LocalDate tradeDate, String board, String currency,
                  BigDecimal price, BigDecimal nominal, BigDecimal accrued) {
@@ -61,6 +78,36 @@ class MarketValuations {
     }
 
     List<Position> asOf(List<InvestmentLedger.Entry> entries, LocalDate date, boolean allowUnavailableQuotes) {
+        return positions(entries, date, instrument -> {
+            try {
+                return synthetic ? DEMO_QUOTES.stream()
+                        .filter(candidate -> candidate.instrument().equals(instrument) && !candidate.tradeDate().isAfter(date))
+                        .max(Comparator.comparing(Quote::tradeDate)).orElse(null) : moex.latest(instrument, date);
+            } catch (ResponseStatusException unavailable) {
+                if (!allowUnavailableQuotes) throw unavailable;
+                return null;
+            }
+        });
+    }
+
+    NavigableMap<LocalDate, Quote> history(String instrument, LocalDate from, LocalDate till) {
+        var quotes = new TreeMap<LocalDate, Quote>();
+        if (synthetic) {
+            for (var quote : DEMO_QUOTES) {
+                if (quote.instrument().equals(instrument) && !quote.tradeDate().isAfter(till)) {
+                    quotes.put(quote.tradeDate(), quote);
+                }
+            }
+            return quotes;
+        }
+        try {
+            return moex.history(instrument, from.minusDays(STALE_AFTER_DAYS), till);
+        } catch (ResponseStatusException unavailable) {
+            return quotes;
+        }
+    }
+
+    List<Position> positions(List<InvestmentLedger.Entry> entries, LocalDate date, Function<String, Quote> quoteAtDate) {
         Map<String, BigDecimal> holdings = new LinkedHashMap<>();
         for (var entry : entries) {
             if (!entry.type().trade() || LocalDate.parse(entry.date()).isAfter(date)) continue;
@@ -70,19 +117,10 @@ class MarketValuations {
                     BigDecimal::add);
         }
         return holdings.entrySet().stream().filter(entry -> entry.getValue().signum() != 0)
-                .map(entry -> value(entry.getKey(), entry.getValue(), date, allowUnavailableQuotes)).toList();
+                .map(entry -> value(entry.getKey(), entry.getValue(), date, quoteAtDate.apply(entry.getKey()))).toList();
     }
 
-    private Position value(String instrument, BigDecimal units, LocalDate date, boolean allowUnavailableQuotes) {
-        Quote quote;
-        try {
-            quote = synthetic ? DEMO_QUOTES.stream()
-                    .filter(candidate -> candidate.instrument().equals(instrument) && !candidate.tradeDate().isAfter(date))
-                    .max(Comparator.comparing(Quote::tradeDate)).orElse(null) : moex.latest(instrument, date);
-        } catch (ResponseStatusException unavailable) {
-            if (!allowUnavailableQuotes) throw unavailable;
-            quote = null;
-        }
+    private Position value(String instrument, BigDecimal units, LocalDate date, Quote quote) {
         if (quote == null) {
             return new Position(instrument, display(units), null, null, null, null, null, null,
                     null, false, null, null, null, null);
@@ -94,7 +132,7 @@ class MarketValuations {
                 : clean;
         return new Position(instrument, display(units), synthetic ? SYNTHETIC_SOURCE : "MOEX ISS", quote.board(), quote.currency(),
                 quote.bond() ? "% от номинала" : "за единицу", display(quote.price()), quote.tradeDate().toString(),
-                age, age > STALE_AFTER_DAYS, display(quote.nominal()), display(quote.accrued()),
+                age, !date.isBefore(firstStaleDate(quote.tradeDate())), display(quote.nominal()), display(quote.accrued()),
                 quote.bond() ? display(clean) : null, display(value));
     }
 

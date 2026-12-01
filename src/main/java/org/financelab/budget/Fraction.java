@@ -21,6 +21,11 @@ record Fraction(BigInteger numerator, BigInteger denominator) implements Compara
         return new Fraction(BigInteger.valueOf(numerator), BigInteger.valueOf(denominator));
     }
 
+    static Fraction ratio(BigDecimal numerator, BigDecimal denominator) {
+        int scale = Math.max(numerator.scale(), denominator.scale());
+        return new Fraction(numerator.setScale(scale).unscaledValue(), denominator.setScale(scale).unscaledValue());
+    }
+
     static Fraction read(String value) {
         if (value == null || !value.matches("[0-9]+/[1-9][0-9]*")) {
             throw new IllegalArgumentException(InterfaceLanguage.text("ui.enter-the-category-share"));
