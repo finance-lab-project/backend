@@ -6,6 +6,8 @@
     <title>FIRE · Finance Lab</title>
     <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
     <link rel="stylesheet" th:href="@{/budget.css}">
+    <script defer th:src="@{/vendor/decimal-light-2.5.1.min.js}"></script>
+    <script defer th:src="@{/fire-projection.js}"></script>
     <script defer th:src="@{/money.js}"></script>
 </head>
 <body>
@@ -86,6 +88,26 @@
                 </div>
             </section>
         </div>
+        <section aria-labelledby="scenario-title">
+            <h2 id="scenario-title" th:text="#{scenario.title}"></h2>
+            <p th:unless="${capital != null and capitalGoal != null and observationMonth != null}" th:text="#{scenario.missing}"></p>
+            <noscript th:if="${capital != null and capitalGoal != null and observationMonth != null}" th:text="#{scenario.script}"></noscript>
+            <form th:if="${capital != null and capitalGoal != null and observationMonth != null}" data-fire-scenario hidden
+                  th:attr="data-capital=${capital},data-goal=${capitalGoal},data-start=${observationMonth},data-unreachable=#{scenario.unreachable},data-beyond=#{scenario.beyond}">
+                <p th:text="#{scenario.basis(${observationTitle},${@rubles.display(capital)},${@rubles.display(capitalGoal)})}"></p>
+                <label class="setting-field"><span th:text="#{scenario.target}"></span><input type="month" name="target" required th:min="${observationMonth.plusMonths(1)}"></label>
+                <label class="setting-field"><span th:text="#{scenario.contribution}"></span><input type="number" name="contribution" min="0" step="0.01" required></label>
+                <label class="setting-field"><span th:text="#{scenario.nominal}"></span><input type="number" name="nominal" step="any" required></label>
+                <label class="setting-field"><span th:text="#{scenario.inflation}"></span><input type="number" name="inflation" step="any" required></label>
+                <button class="primary" type="submit" th:text="#{scenario.run}"></button>
+                <p hidden data-error role="alert" th:text="#{scenario.invalid}"></p>
+                <div hidden data-results aria-live="polite"><dl class="summary">
+                    <div><dt th:text="#{scenario.projected}"></dt><dd data-projected></dd></div>
+                    <div><dt th:text="#{scenario.required}"></dt><dd data-required></dd></div>
+                    <div><dt th:text="#{scenario.reached}"></dt><dd data-reached></dd></div>
+                </dl></div>
+            </form>
+        </section>
         <section aria-labelledby="fire-goals">
             <h2 id="fire-goals" th:text="#{ui.goals}">Цели</h2>
             <form id="capital-goal-form" th:action="@{/fire/goals/capital}" method="post">

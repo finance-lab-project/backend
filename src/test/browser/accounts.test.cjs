@@ -308,3 +308,246 @@ test('profile language follows each owner across fresh browser sessions', async 
     assert.equal(new URL(secondAgain.url()).pathname, '/settings');
     assert.equal(await secondAgain.locator('#plan-form h1').innerText(), 'Plan settings');
 });
+
+test('calculates a dated scenario from the signed-in owner’s selected account', async t => {
+    const page = await demoPage(t);
+    const username = 'fire-' + randomUUID();
+    await register(page, username);
+    await login(page, username, initialPassword);
+    await editInvestment(page, 'Projection balance', 100);
+    await page.goto('/fire');
+    const selection = page.locator('#fire-accounts-form');
+    await selection.getByLabel('Projection balance').check();
+    await Promise.all([page.waitForNavigation(), selection.locator('button[type=submit]').click()]);
+    assert.equal(await amount(page.locator('#fire-capital')), 100);
+    assert.equal(await page.locator('#observation-month time').getAttribute('datetime'), '2027-03');
+    assert.equal(await page.locator('#capital-target').innerText(), 'Цель не задана');
+    const missing = page.getByText('Для расчёта задайте цель и заполните остатки всех выбранных счетов за месяц оценки.',
+            { exact: true });
+    const form = page.locator('form[data-fire-scenario]');
+    assert.equal(await missing.isVisible(), true);
+    assert.equal(await form.isVisible(), false);
+
+    await editFire(page, 220);
+    const basis = form.getByText('За Март 2027 капитал составляет 100 ₽, цель — 220 ₽. '
+            + 'Все суммы выражены в покупательной способности этого месяца.', { exact: true });
+    await basis.waitFor({ state: 'visible' });
+    await form.locator('[name=target]').fill('2028-03');
+    await form.locator('[name=contribution]').fill('10');
+    await form.locator('[name=nominal]').fill('0');
+    await form.locator('[name=inflation]').fill('0');
+    await form.locator('button[type=submit]').click();
+    assert.equal(await form.locator('[data-reached]').innerText(), '2028-03');
+    const currency = new Intl.NumberFormat('ru', { style: 'currency', currency: 'RUB' });
+    async function assertScenarioAmounts(projected, required) {
+        for (const [selector, expected] of [['[data-projected]', projected], ['[data-required]', required]]) {
+            assert.equal((await form.locator(selector).textContent()).replace(/\s/gu, ''),
+                    currency.format(expected).replace(/\s/gu, ''));
+        }
+    }
+    await assertScenarioAmounts(220, 10);
+
+    const submitScenario = form.locator('button[type=submit]');
+    const results = form.locator('[data-results]');
+    for (const [name, value] of Object.entries({
+        target: '2028-03', contribution: '10', nominal: '0', inflation: '0',
+    })) {
+        const assumption = form.locator(`[name=${name}]`);
+        await assumption.fill('');
+        await submitScenario.click();
+        assert.equal(await results.isVisible(), false, `projection with blank ${name}`);
+
+        await assumption.fill(value);
+        await submitScenario.click();
+        assert.equal(await results.isVisible(), true, `projection after restoring ${name}`);
+    }
+
+    await form.locator('[name=nominal]').fill('21');
+    await form.locator('[name=inflation]').fill('10');
+    await form.locator('button[type=submit]').click();
+    assert.equal(await form.locator('[data-results]').isVisible(), true);
+    assert.equal(await form.locator('[data-reached]').innerText(), '2028-02');
+    await assertScenarioAmounts(235.41, 8.77);
+    assert.equal(new URL(page.url()).search, '');
+
+    const pageErrors = [];
+    const recordPageError = error => pageErrors.push(error.message);
+    page.on('pageerror', recordPageError);
+    for (const nominal of ['1e-9999999999999999', '-1e-400']) {
+        await form.locator('[name=nominal]').fill(nominal);
+        await form.locator('button[type=submit]').click();
+        const error = form.locator('[data-error]');
+        await error.waitFor({ state: 'visible' });
+        assert.match(await error.innerText(), /1e−324%/u);
+        assert.equal(await form.locator('[data-results]').isVisible(), false);
+    }
+    assert.deepEqual(pageErrors, []);
+    page.off('pageerror', recordPageError);
+
+    await form.locator('[name=nominal]').fill('0');
+    await form.locator('[name=inflation]').fill('0');
+    await form.locator('[name=contribution]').fill('0');
+    await form.locator('button[type=submit]').click();
+    const reached = form.locator('[data-reached]');
+    assert.equal(await reached.isVisible(), true);
+    assert.equal(await reached.innerText(), 'Цель недостижима при этих условиях');
+
+    await editFire(page, 150);
+    await form.locator('[name=target]').fill('2028-03');
+    await form.locator('[name=contribution]').fill('0');
+    await form.locator('[name=nominal]').fill('50');
+    await form.locator('[name=inflation]').fill('0');
+    await form.locator('button[type=submit]').click();
+    assert.equal(await reached.innerText(), '2028-03');
+    await assertScenarioAmounts(150, 0);
+    await form.locator('[name=nominal]').fill('49.' + '9'.repeat(68));
+    await form.locator('button[type=submit]').click();
+    assert.equal(await reached.innerText(), '2028-04');
+    assert.equal((await form.locator('[data-required]').textContent()).replace(/\s/gu, ''),
+            '<' + currency.format(0.01).replace(/\s/gu, ''));
+
+    await form.locator('[name=target]').fill('2027-04');
+    await form.locator('[name=nominal]').fill('12874.6337890625');
+    await form.locator('button[type=submit]').click();
+    assert.equal(await reached.innerText(), '2027-04');
+    await assertScenarioAmounts(150, 0);
+
+    await form.locator('[name=nominal]').fill('12874.6337890624' + '9'.repeat(63));
+    await form.locator('button[type=submit]').click();
+    assert.equal(await reached.innerText(), '2027-05');
+    assert.equal((await form.locator('[data-required]').textContent()).replace(/\s/gu, ''),
+            '<' + currency.format(0.01).replace(/\s/gu, ''));
+
+    await editFire(page, 160);
+    await form.locator('[name=target]').fill('2027-04');
+    await form.locator('[name=contribution]').fill('10');
+    await form.locator('[name=inflation]').fill('0');
+    await form.locator('[name=nominal]').fill('12874.6337890625');
+    await form.locator('button[type=submit]').click();
+    assert.equal(await reached.innerText(), '2027-04');
+    await form.locator('[name=nominal]').fill('12874.6337890624' + '9'.repeat(63));
+    await form.locator('button[type=submit]').click();
+    assert.equal(await reached.innerText(), '2027-05');
+
+    await editFire(page, 225);
+    await form.locator('[name=target]').fill('2027-05');
+    await form.locator('[name=contribution]').fill('0');
+    await form.locator('[name=inflation]').fill('0');
+    await form.locator('[name=nominal]').fill('12874.6337890625');
+    await form.locator('button[type=submit]').click();
+    assert.equal(await reached.innerText(), '2027-05');
+    await assertScenarioAmounts(225, 0);
+
+    await form.locator('[name=nominal]').fill('12874.6337890624' + '9'.repeat(63));
+    await form.locator('button[type=submit]').click();
+    assert.equal(await reached.innerText(), '2027-06');
+    assert.equal((await form.locator('[data-required]').textContent()).replace(/\s/gu, ''),
+            '<' + currency.format(0.01).replace(/\s/gu, ''));
+
+    await editFire(page, 113);
+    await form.locator('[name=target]').fill('2028-03');
+    await form.locator('[name=contribution]').fill('0');
+    await form.locator('[name=nominal]').fill('13');
+    await form.locator('[name=inflation]').fill('0');
+    await form.locator('button[type=submit]').click();
+    assert.equal(await reached.innerText(), '2028-03');
+    await assertScenarioAmounts(113, 0);
+
+    await editFire(page, 120);
+    await form.locator('[name=target]').fill('2027-05');
+    await form.locator('[name=contribution]').fill('10');
+    await form.locator('[name=inflation]').fill('0');
+    for (const [nominal, expected] of [['-1e-100', '2027-06'], ['0', '2027-05'], ['1e-100', '2027-05']]) {
+        await form.locator('[name=nominal]').fill(nominal);
+        await form.locator('button[type=submit]').click();
+        assert.equal(await reached.innerText(), expected, nominal);
+    }
+
+    await editFire(page, 101);
+    await form.locator('[name=target]').fill('2035-07');
+    await form.locator('[name=contribution]').fill('0.01');
+    await form.locator('[name=inflation]').fill('0');
+    const oneKopeck = currency.format(0.01).replace(/\s/gu, '');
+    for (const [nominal, expected] of [['0', oneKopeck], ['1e-30', '<' + oneKopeck]]) {
+        await form.locator('[name=nominal]').fill(nominal);
+        await form.locator('button[type=submit]').click();
+        assert.equal((await form.locator('[data-required]').textContent()).replace(/\s/gu, ''), expected, nominal);
+    }
+
+    await page.goto(investments);
+    const account = page.locator('.investment-account').filter({ hasText: 'Projection balance' });
+    await account.locator('[name="closingValue"]').fill('0');
+    await account.locator('button[type="submit"]').click();
+    await account.getByRole('status').waitFor();
+    await editFire(page, 220);
+    assert.equal(await amount(page.locator('#fire-capital')), 0);
+    await form.locator('[name=target]').fill('2027-05');
+    await form.locator('[name=contribution]').fill('1.01');
+    await form.locator('[name=inflation]').fill('0');
+    for (const [nominal, expected] of [
+        ['12874.633789062499999999999999999999', '2,52₽'],
+        ['12874.6337890625', '2,53₽'],
+    ]) {
+        await form.locator('[name=nominal]').fill(nominal);
+        await submitScenario.click();
+        assert.equal((await form.locator('[data-projected]').textContent()).replace(/\s/gu, ''), expected);
+    }
+
+    await editFire(page, 10);
+    await form.locator('[name=target]').fill('2027-05');
+    await form.locator('[name=contribution]').fill('3.03');
+    await form.locator('[name=nominal]').fill('0');
+    await form.locator('[name=inflation]').fill('217678233500');
+    await submitScenario.click();
+    assert.equal((await form.locator('[data-projected]').textContent()).replace(/\s/gu, ''), '3,54₽');
+
+    await form.locator('[name=target]').fill('9999-12');
+    await form.locator('[name=contribution]').fill('0');
+    await form.locator('[name=nominal]').fill('10');
+    await form.locator('[name=inflation]').fill('0');
+    await form.locator('button[type=submit]').click();
+    assert.equal(await form.locator('[data-results]').isVisible(), true);
+    assert.equal((await form.locator('[data-projected]').textContent()).replace(/\s/gu, ''),
+            currency.format(0).replace(/\s/gu, ''));
+    assert.equal((await form.locator('[data-required]').textContent()).replace(/\s/gu, ''),
+            '<' + currency.format(0.01).replace(/\s/gu, ''));
+    assert.equal(await reached.innerText(), 'Цель недостижима при этих условиях');
+
+    await form.evaluate(element => {
+        element.dataset.capital = '9007199254740993';
+        element.dataset.goal = '9007199254740994';
+    });
+    await form.locator('[name=target]').fill('2027-04');
+    await form.locator('[name=nominal]').fill('0');
+    await submitScenario.click();
+    await assertScenarioAmounts(9007199254740993n, 1);
+    assert.equal(await reached.innerText(), 'Цель недостижима при этих условиях');
+
+    await form.evaluate(element => {
+        element.dataset.capital = '3.03';
+        element.dataset.goal = '1';
+    });
+    await form.locator('[name=target]').fill('2028-03');
+    await form.locator('[name=inflation]').fill('500');
+    await submitScenario.click();
+    assert.equal((await form.locator('[data-projected]').textContent()).replace(/\s/gu, ''), '0,51₽');
+
+    const goalForm = page.locator('#capital-goal-form');
+    await goalForm.locator('[name=amount]').fill('9007199254740993');
+    await Promise.all([page.waitForNavigation(), goalForm.locator('button[type=submit]').click()]);
+    assert.equal(await amount(page.locator('#fire-capital')), 0);
+    assert.equal(await form.getAttribute('data-goal'), '9007199254740993');
+    await form.locator('[name=target]').fill('2027-04');
+    await form.locator('[name=contribution]').fill('0');
+    await form.locator('[name=nominal]').fill('0');
+    await form.locator('[name=inflation]').fill('0');
+    await submitScenario.click();
+    await assertScenarioAmounts(0, 9007199254740993n);
+    assert.equal(await reached.innerText(), 'Цель недостижима при этих условиях');
+
+    // Saved goals use whole rubles. Exercise a fractional goal in the calculation form.
+    await form.evaluate(element => { element.dataset.goal = '9007199254740993.01'; });
+    await submitScenario.click();
+    assert.equal((await form.locator('[data-required]').textContent()).replace(/\s/gu, ''),
+            '9007199254740993,01₽');
+});

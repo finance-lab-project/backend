@@ -50,6 +50,10 @@ class FireTest {
             String november = "/investments/2026-11";
             saveIncome(mvc, november, first, "3000000", "999999");
             var empty = page(mvc, phone, "owner-a");
+            var scenario = empty.expectFirst("form[data-fire-scenario]");
+            assertThat(new java.math.BigDecimal(scenario.attr("data-capital"))).isEqualByComparingTo("3000000");
+            assertThat(scenario.attr("data-start")).isEqualTo("2026-11");
+            assertThat(scenario.attr("data-goal")).isEqualTo("30000000");
             assertThat(empty.select("#income-empty")).hasSize(1);
             assertThat(empty.select("#income-range, #income-percentage")).isEmpty();
 
@@ -87,6 +91,7 @@ class FireTest {
             mvc.perform(post("/fire/accounts").session(desktop).principal(() -> "owner-a")
                     .param("accountIds", Long.toString(first), Long.toString(second))).andExpect(status().isFound());
             var missingAccount = page(mvc, phone, "owner-a");
+            assertThat(missingAccount.select("form[data-fire-scenario]")).isEmpty();
             assertThat(missingAccount.expectFirst("#income-gaps").text()).contains("Брокерский счёт");
             assertThat(missingAccount.select("#income-empty")).hasSize(1);
             assertThat(missingAccount.select("#income-average, #income-percentage")).isEmpty();
@@ -166,6 +171,10 @@ class FireTest {
             assertThat(progress.expectFirst("#capital-percentage").text()).isEqualTo("10%");
             assertThat(progress.expectFirst("#capital-remaining").text()).isEqualTo("27 000 000 ₽");
             assertThat(progress.select("input[name=accountIds][checked]").eachAttr("value")).containsExactly(first, second);
+            var scenario = progress.expectFirst("form[data-fire-scenario]");
+            assertThat(new java.math.BigDecimal(scenario.attr("data-capital"))).isEqualByComparingTo("3000000");
+            assertThat(scenario.attr("data-start")).isEqualTo("2027-03");
+            assertThat(scenario.attr("data-goal")).isEqualTo("30000000");
 
             for (String invalid : new String[]{"0", "-1", "1,50"}) {
                 mvc.perform(post("/fire/goals/capital").session(desktop).principal(() -> "owner-a")
