@@ -324,3 +324,21 @@ CREATE TABLE IF NOT EXISTS account_preferences (
     owner TEXT PRIMARY KEY,
     language TEXT NOT NULL CHECK (language IN ('ru', 'en'))
 ) STRICT;
+
+CREATE TABLE IF NOT EXISTS fire_exposure_mapping (
+    owner TEXT NOT NULL, instrument TEXT NOT NULL, effective TEXT NOT NULL,
+    source TEXT NOT NULL, direct TEXT NOT NULL, classes TEXT NOT NULL, factors TEXT NOT NULL,
+    PRIMARY KEY (owner, instrument, effective)
+);
+
+CREATE TABLE IF NOT EXISTS fire_exposure_currency (
+    owner TEXT NOT NULL, instrument TEXT NOT NULL, effective TEXT NOT NULL, weights TEXT NOT NULL,
+    PRIMARY KEY (owner, instrument, effective),
+    FOREIGN KEY (owner, instrument, effective) REFERENCES fire_exposure_mapping(owner, instrument, effective)
+        ON DELETE CASCADE
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS fire_dated_alias (
+    owner TEXT NOT NULL, ticker TEXT NOT NULL, trade_date TEXT NOT NULL, instrument TEXT NOT NULL,
+    PRIMARY KEY (owner, ticker, trade_date)
+) STRICT;
