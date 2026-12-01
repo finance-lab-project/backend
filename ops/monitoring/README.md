@@ -73,3 +73,33 @@ short test. The shipped configuration uses 30 seconds.
 See `monitoring.txt` in the workflow's head-specific acceptance artifact for latency
 medians, monitoring process RSS, startup-inclusive CPU seconds and allocated TSDB bytes.
 A short sequential workload on a shared runner cannot predict a weekly pilot load.
+
+## Anonymous pilot status
+
+For the weekly release operator, the status page is a single static file for
+`/status/`. Serve only the generated index at that route, with directory listing
+disabled and `Cache-Control: no-store`. Keep monitoring, inputs and application
+routes separate. The generator needs no account, network credentials or Grafana
+access. A loopback GET of the pilot's login route measures HTTP availability and
+time to response headers from the pilot host. External DNS and TLS are checked
+separately during release verification.
+
+After each verified deployment, append the Moscow deployment date and public
+release tag to a private JSON array in deployment order, including rollbacks.
+For example, a synthetic receipt is `[{"date":"2026-01-10","version":"v0.0.1"}]`.
+Use an empty array before the first verified release. The page shows the last
+20 receipts and links each tag to its release evidence in this repository.
+
+Using the existing operator account, generate the file every minute in a
+dedicated static directory once the weekly operator enables the route:
+
+```sh
+python3 ops/monitoring/public_status.py --releases "$private_receipts" --output "$status_dir/index.html"
+```
+
+A failed probe reports unavailable. If collection stops, the last observation
+becomes stale after three minutes. With scripting disabled the page identifies
+freshness as unknown. Missing or malformed receipts leave the previous file in
+place. A signed-out browser outside the pilot should check the HTTPS route, the
+timestamp, and the release link after promotion. CI rehearses the same page
+with an isolated HTTP server, synthetic receipts and a fresh browser context.
