@@ -3,12 +3,14 @@ package org.financelab.budget;
 import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.time.LocalDate;
+import java.util.List;
 import java.util.Map;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.params.ParameterizedTest;
 import org.junit.jupiter.params.provider.ValueSource;
 import org.junit.jupiter.api.io.TempDir;
+import org.springframework.core.env.StandardEnvironment;
 import org.springframework.core.io.ClassPathResource;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
@@ -77,6 +79,46 @@ class ExposureMappingsTest {
                         initial.currencies(), Map.of("Energy", BigDecimal.valueOf(101))), "fund"));
 
         assertThat(mappings.at("first", first)).containsExactlyEntriesOf(Map.of(fund, initial));
+    }
+
+    @Test
+    void positionsUsePersistedAliasOnlyForItsOwnerAndTradeDate() {
+        String label = "legacy";
+        LocalDate later = first.plusDays(1);
+        LocalDate valuationDate = later.plusDays(2);
+        var mappedTrade = new InvestmentLedger.Entry(1, first.toString(), InvestmentLedger.Type.BUY,
+                label, "1", "40", "", "RUB", "");
+        var unmappedTrade = new InvestmentLedger.Entry(2, later.toString(), InvestmentLedger.Type.BUY,
+                label, "2", "40", "", "RUB", "");
+        mappings.recordAlias("first", new ExposureMappings.DatedTicker("LEGACY", first), fund);
+
+        var reopened = new ExposureMappings(JdbcClient.create(database()));
+        var valuations = new MarketValuations(true, new StandardEnvironment(), null);
+        var trades = List.of(mappedTrade, unmappedTrade);
+        var firstIdentity = valuations.identities("first", reopened);
+        var firstPositions = valuations.identifiedPositions(trades, valuationDate, firstIdentity,
+                id -> valuations.verifiedQuote(id, valuationDate, firstIdentity));
+
+        assertThat(firstPositions).hasSize(2);
+        var priced = firstPositions.getFirst();
+        assertThat(priced.instrument()).isEqualTo(fund);
+        assertThat(priced.units()).isEqualTo("1");
+        assertThat(priced.value()).isEqualTo("40");
+        assertThat(priced.currency()).isEqualTo("RUB");
+        var unpriced = firstPositions.getLast();
+        assertThat(unpriced.instrument()).isEqualTo("LEGACY");
+        assertThat(unpriced.units()).isEqualTo("2");
+        assertThat(unpriced.value()).isNull();
+
+        var secondIdentity = valuations.identities("second", reopened);
+        var secondPositions = valuations.identifiedPositions(List.of(mappedTrade), valuationDate, secondIdentity,
+                id -> valuations.verifiedQuote(id, valuationDate, secondIdentity));
+        assertThat(secondPositions).singleElement().satisfies(position -> {
+            assertThat(position.instrument()).isEqualTo("LEGACY");
+            assertThat(position.units()).isEqualTo("1");
+            assertThat(position.value()).isNull();
+        });
+        assertThat(trades).extracting(InvestmentLedger.Entry::instrument).containsExactly(label, label);
     }
 
     @ParameterizedTest

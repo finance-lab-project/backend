@@ -4,6 +4,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.ZoneId;
 import java.time.temporal.ChronoUnit;
+import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.LinkedHashMap;
 import java.util.List;
@@ -11,6 +12,8 @@ import java.util.Map;
 import java.util.NavigableMap;
 import java.util.TreeMap;
 import java.util.function.Function;
+import org.financelab.budget.ExposureMappings.DatedTicker;
+import org.jspecify.annotations.Nullable;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.core.env.Environment;
 import org.springframework.core.env.Profiles;
@@ -39,6 +42,8 @@ class MarketValuations {
                     new BigDecimal("115"), null, null),
             new Quote("XX0000000017", LocalDate.of(2026, 11, 27), "DEMO-S", "RUB",
                     new BigDecimal("120"), null, null),
+            new Quote("XX0000000033", LocalDate.of(2026, 11, 27), "DEMO-F", "RUB",
+                    new BigDecimal("40"), null, null),
             new Quote("XX0000000025", LocalDate.of(2026, 11, 27), "DEMO-B", "RUB",
                     new BigDecimal("95"), new BigDecimal("1000"), new BigDecimal("10")));
 
@@ -78,16 +83,80 @@ class MarketValuations {
     }
 
     List<Position> asOf(List<InvestmentLedger.Entry> entries, LocalDate date, boolean allowUnavailableQuotes) {
-        return positions(entries, date, instrument -> {
-            try {
-                return synthetic ? DEMO_QUOTES.stream()
-                        .filter(candidate -> candidate.instrument().equals(instrument) && !candidate.tradeDate().isAfter(date))
-                        .max(Comparator.comparing(Quote::tradeDate)).orElse(null) : moex.latest(instrument, date);
-            } catch (ResponseStatusException unavailable) {
-                if (!allowUnavailableQuotes) throw unavailable;
-                return null;
+        return positions(entries, date, instrument -> quoteAt(instrument, date, allowUnavailableQuotes));
+    }
+
+    @Nullable String stableInstrumentId(String instrument, LocalDate tradeDate) {
+        String key = MoexQuotes.holdingKey(instrument);
+        if (MoexQuotes.isIsin(key)) return key;
+        return synthetic ? InstrumentCatalogue.syntheticInstrumentId(key) : moex.stableInstrumentId(key, tradeDate);
+    }
+
+    Function<DatedTicker, String> identities(String owner, ExposureMappings mappings) {
+        var saved = mappings.aliases(owner);
+        var resolved = new LinkedHashMap<DatedTicker, String>();
+        return ticker -> {
+            if (!resolved.containsKey(ticker)) resolved.put(ticker, resolveInstrument(owner, ticker, mappings, saved));
+            return resolved.get(ticker);
+        };
+    }
+
+    private String resolveInstrument(String owner, DatedTicker ticker, ExposureMappings mappings,
+                                     Map<DatedTicker, String> savedAliases) {
+        String key = ticker.ticker();
+        if (MoexQuotes.isIsin(key)) return key;
+        String saved = savedAliases.get(ticker);
+        if (ExposureMappings.UNRESOLVED.equals(saved) || key.equals(saved)) return ExposureMappings.UNRESOLVED;
+        String observed = stableInstrumentId(key, ticker.date());
+        if (observed == null) return saved;
+        if (observed.equals(key)) return mappings.markAmbiguous(owner, ticker);
+        if (observed.equals(saved)) return saved;
+        return mappings.recordAlias(owner, ticker, observed);
+    }
+
+    String holdingId(InvestmentLedger.Entry entry, Function<DatedTicker, String> identify) {
+        String ticker = MoexQuotes.holdingKey(entry.instrument());
+        String id = identify.apply(new DatedTicker(ticker, LocalDate.parse(entry.date())));
+        return MoexQuotes.isIsin(id) ? id : ticker;
+    }
+
+    List<Position> identifiedPositions(List<InvestmentLedger.Entry> entries, LocalDate date,
+                                       Function<DatedTicker, String> identify, Function<String, Quote> quoteAt) {
+        var resolved = new LinkedHashMap<String, BigDecimal>();
+        var unpriced = new ArrayList<Position>();
+        for (var entry : entries) {
+            if (!entry.type().trade() || LocalDate.parse(entry.date()).isAfter(date)) continue;
+            String id = holdingId(entry, identify);
+            BigDecimal units = signedUnits(entry);
+            if (MoexQuotes.isIsin(id)) {
+                resolved.merge(id, units, BigDecimal::add);
+            } else {
+                // A trade without a stable identity cannot offset another trade.
+                unpriced.add(value(id, units, date, null));
             }
-        });
+        }
+        var positions = new ArrayList<>(valueHoldings(resolved, date, quoteAt));
+        positions.addAll(unpriced);
+        return positions;
+    }
+
+    @Nullable Quote verifiedQuote(String id, LocalDate date, Function<DatedTicker, String> datedIdentity) {
+        try {
+            return synthetic ? quoteAt(id, date, true) : moex.latest(id, date, datedIdentity);
+        } catch (ResponseStatusException unavailable) {
+            return null;
+        }
+    }
+
+    private Quote quoteAt(String instrument, LocalDate date, boolean allowUnavailableQuotes) {
+        try {
+            return synthetic ? DEMO_QUOTES.stream()
+                    .filter(candidate -> candidate.instrument().equals(instrument) && !candidate.tradeDate().isAfter(date))
+                    .max(Comparator.comparing(Quote::tradeDate)).orElse(null) : moex.latest(instrument, date);
+        } catch (ResponseStatusException unavailable) {
+            if (!allowUnavailableQuotes) throw unavailable;
+            return null;
+        }
     }
 
     NavigableMap<LocalDate, Quote> history(String instrument, LocalDate from, LocalDate till) {
@@ -111,11 +180,18 @@ class MarketValuations {
         Map<String, BigDecimal> holdings = new LinkedHashMap<>();
         for (var entry : entries) {
             if (!entry.type().trade() || LocalDate.parse(entry.date()).isAfter(date)) continue;
-            BigDecimal units = new BigDecimal(entry.units());
-            holdings.merge(MoexQuotes.holdingKey(entry.instrument()),
-                    entry.type() == InvestmentLedger.Type.SELL ? units.negate() : units,
-                    BigDecimal::add);
+            holdings.merge(MoexQuotes.holdingKey(entry.instrument()), signedUnits(entry), BigDecimal::add);
         }
+        return valueHoldings(holdings, date, quoteAtDate);
+    }
+
+    private static BigDecimal signedUnits(InvestmentLedger.Entry entry) {
+        BigDecimal units = new BigDecimal(entry.units());
+        return entry.type() == InvestmentLedger.Type.SELL ? units.negate() : units;
+    }
+
+    private List<Position> valueHoldings(Map<String, BigDecimal> holdings, LocalDate date,
+                                         Function<String, Quote> quoteAtDate) {
         return holdings.entrySet().stream().filter(entry -> entry.getValue().signum() != 0)
                 .map(entry -> value(entry.getKey(), entry.getValue(), date, quoteAtDate.apply(entry.getKey()))).toList();
     }

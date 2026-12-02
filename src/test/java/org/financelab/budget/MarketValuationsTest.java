@@ -53,6 +53,35 @@ class MarketValuationsTest {
                 "2026-11-28").value());
     }
 
+    @Test
+    void combinesConfirmedTradesAndKeepsAmbiguousExecutionsUnpriced() {
+        String fund = "XX0000000033";
+        var buy = InvestmentLedger.Type.BUY;
+        var sell = InvestmentLedger.Type.SELL;
+        var trades = List.of(trade("DEMOF", "2026-11-23", buy, "1"),
+                trade(fund, "2026-11-24", sell, "1"),
+                trade(fund, "2026-11-25", buy, "0.5"),
+                trade("DEMOF", "2026-11-26", buy, "0.5"),
+                trade("DEMO", "2026-11-25", buy, "1"),
+                trade("DEMO", "2026-11-26", sell, "1"),
+                trade(fund, "2026-11-29", buy, "10"));
+        var date = LocalDate.parse("2026-11-28");
+        java.util.function.Function<ExposureMappings.DatedTicker, String> identity =
+                ticker -> valuations.stableInstrumentId(ticker.ticker(), ticker.date());
+        var positions = valuations.identifiedPositions(trades, date, identity,
+                id -> valuations.verifiedQuote(id, date, identity));
+
+        assertEquals(3, positions.size());
+        var confirmed = positions.getFirst();
+        assertEquals(fund, confirmed.instrument());
+        assertEquals("1", confirmed.units());
+        assertEquals("40", confirmed.value());
+        assertEquals("RUB", confirmed.currency());
+        var ambiguous = positions.subList(1, 3);
+        assertEquals(List.of("1", "-1"), ambiguous.stream().map(MarketValuations.Position::units).toList());
+        assertTrue(ambiguous.stream().allMatch(row -> row.instrument().equals("DEMO") && row.value() == null));
+    }
+
     private MarketValuations.Position position(List<InvestmentLedger.Entry> trades, String date) {
         return valuations.asOf(trades, LocalDate.parse(date)).getFirst();
     }
