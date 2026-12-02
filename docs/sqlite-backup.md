@@ -132,21 +132,30 @@ restore_dir=$(mktemp -d)
 )
 ```
 
-Use the backup's application JAR and set the password hash for `pilot-owner` as
+Set `RESTORE_JAR` to the absolute path of the application JAR recorded for this
+backup. Verify its version and SHA-256 against the backup's operations record;
+do not substitute a different release or select an arbitrary JAR from `target/`.
+For a backup made with v0.5.0, use the recorded `finance-lab-0.5.0.jar`.
+Use that JAR and set the password hash for `pilot-owner` as
 described in the [pilot runbook](private-pilot.md#prepare-the-candidate). Start a
 separate loopback instance on a free port. The `pilot` profile keeps demo seeding
 disabled. Sign in and check the saved month and year before using the recovered
 database.
 
 ```sh
+: "${RESTORE_JAR:?Set RESTORE_JAR to the verified JAR for this backup}"
+test -f "$RESTORE_JAR" || exit 1
 BUDGET_DB="$restore_dir/budget.sqlite" BUDGET_BIND=127.0.0.1 \
-  java --enable-native-access=ALL-UNNAMED -jar target/finance-lab-0.1.0.jar \
+  java --enable-native-access=ALL-UNNAMED -jar "$RESTORE_JAR" \
   --spring.profiles.active=pilot --server.port=18086
 ```
 
 ## Rehearse with synthetic figures
 
-1. Build with `mvn verify`. Use the startup command above with a fresh SQLite
+1. Build with `mvn verify` and stop if it fails. Set
+   `RESTORE_JAR="$PWD/target/finance-lab-0.5.0.jar"`; record its version and
+   SHA-256 with the synthetic backup and use the same JAR for both instances.
+   Use the startup command above with a fresh SQLite
    path, a disposable password, `--server.port=18085` and
    `--budget.current-month=2026-03`. Sign in as `pilot-owner`.
 2. Save planning income of 10,000 ₽ and an investment target of 40%. Add an
