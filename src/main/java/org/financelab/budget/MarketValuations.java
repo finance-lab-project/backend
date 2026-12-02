@@ -142,10 +142,24 @@ class MarketValuations {
 
     @Nullable Quote verifiedQuote(String id, LocalDate date, Function<DatedTicker, String> datedIdentity) {
         try {
-            return synthetic ? quoteAt(id, date, true) : moex.latest(id, date, datedIdentity);
+            return ledgerQuote(id, date, datedIdentity);
         } catch (ResponseStatusException unavailable) {
             return null;
         }
+    }
+
+    // Use only identities available offline when interpreting a previously saved manual snapshot.
+    Function<DatedTicker, String> savedIdentities(String owner, ExposureMappings mappings) {
+        var saved = mappings.aliases(owner);
+        return key -> {
+            if (MoexQuotes.isIsin(key.ticker())) return key.ticker();
+            if (saved.containsKey(key)) return saved.get(key);
+            return synthetic ? InstrumentCatalogue.syntheticInstrumentId(key.ticker()) : null;
+        };
+    }
+
+    @Nullable Quote ledgerQuote(String id, LocalDate date, Function<DatedTicker, String> identify) {
+        return synthetic ? quoteAt(id, date, false) : moex.latest(id, date, identify);
     }
 
     private Quote quoteAt(String instrument, LocalDate date, boolean allowUnavailableQuotes) {
@@ -196,10 +210,14 @@ class MarketValuations {
                 .map(entry -> value(entry.getKey(), entry.getValue(), date, quoteAtDate.apply(entry.getKey()))).toList();
     }
 
+    static Position withoutQuote(String instrument, String units) {
+        return new Position(instrument, units, null, null, null, null, null, null,
+                null, false, null, null, null, null);
+    }
+
     private Position value(String instrument, BigDecimal units, LocalDate date, Quote quote) {
         if (quote == null) {
-            return new Position(instrument, display(units), null, null, null, null, null, null,
-                    null, false, null, null, null, null);
+            return withoutQuote(instrument, display(units));
         }
         long age = ChronoUnit.DAYS.between(quote.tradeDate(), date);
         BigDecimal clean = quote.cleanUnitValue().multiply(units);

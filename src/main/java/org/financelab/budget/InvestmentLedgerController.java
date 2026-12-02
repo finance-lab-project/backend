@@ -66,7 +66,7 @@ class InvestmentLedgerController {
         String owner = PilotIdentity.ownerId(principal);
         ledger.accountName(owner, accountId).orElseThrow(InvestmentLedgerController::notFound);
         response.setHeader("Cache-Control", "no-store");
-        return valuations.current(ledger.read(owner, accountId));
+        return stockRefreshes.current(owner, ledger.read(owner, accountId), Clock.systemUTC());
     }
 
     @PostMapping(value = "/valuations", produces = MediaType.APPLICATION_JSON_VALUE)
@@ -219,7 +219,7 @@ class InvestmentLedgerController {
         model.addAttribute("periodTitle", BudgetPeriod.title(month));
         model.addAttribute("valuationDate", currencies.valuationDate(month));
         model.addAttribute("ledgerPath", path);
-        model.addAttribute("stockRefresh", stockRefreshes.saved(accountId));
+        model.addAttribute("stockRefresh", stockRefreshes.forDisplay(owner, accountId, entries));
         model.addAttribute("types", Type.values());
         model.addAttribute("instrumentTypes", List.of("unknown", "equity", "bond", "fund", "cash", "other"));
         model.addAttribute("entries", entries);

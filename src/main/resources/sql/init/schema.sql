@@ -266,6 +266,12 @@ CREATE TABLE IF NOT EXISTS investment_stock_refresh (
     failed INTEGER NOT NULL CHECK (failed IN (0, 1))
 );
 
+-- Successful identity-aware snapshots already contain the positions at refresh time.
+CREATE TABLE IF NOT EXISTS investment_identified_refresh (
+    account_id INTEGER PRIMARY KEY REFERENCES investment_stock_refresh(account_id) ON DELETE CASCADE,
+    succeeded_at TEXT NOT NULL
+);
+
 CREATE TABLE IF NOT EXISTS investment_closing_date (
     account_id INTEGER NOT NULL,
     period TEXT NOT NULL,

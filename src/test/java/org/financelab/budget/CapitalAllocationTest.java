@@ -245,12 +245,12 @@ class CapitalAllocationTest {
         trade(id, tradeDate.toString(), Type.BUY, "DEMOF", "2", "40", "fund");
         when(moex.stableInstrumentId("DEMOF", tradeDate)).thenReturn(isin);
         when(moex.latest("DEMOF", seven)).thenReturn(quote(isin, closeDate, "RUB", 40));
-        var saved = refresh(id, clock);
-        // A panel price alone does not verify the instrument.
+        assertThatThrownBy(() -> refresh(id, clock)).isInstanceOf(ResponseStatusException.class);
+        // A raw ticker quote cannot establish the manual or FIRE price.
         assertThat(refreshes.retainedQuotes(id, seven)).isEmpty();
         stubClose(isin, seven, closeDate, "RUB", 40);
         when(moex.latest("DEMOF", seven)).thenReturn(null);
-        assertThatThrownBy(() -> refresh(id, clock)).isInstanceOf(ResponseStatusException.class);
+        var saved = refresh(id, clock);
         assertThat(saved.succeededAt()).isEqualTo(refreshTime.toString());
         assertThat(saved.positions()).contains("\"value\":\"80\"");
 
@@ -288,10 +288,9 @@ class CapitalAllocationTest {
         when(moex.latest(isin, nextDay)).thenReturn(newer);
         doReturn(newer).when(moex).latest(eq(isin), eq(nextDay), any());
         var nextClock = Clock.offset(clock, java.time.Duration.ofDays(1));
-        assertThatThrownBy(() -> refresh(id, nextClock)).isInstanceOf(ResponseStatusException.class);
+        var recovered = refresh(id, nextClock);
+        assertThat(recovered.succeededAt()).isEqualTo(nextClock.instant().toString());
         assertThat(refreshes.retainedQuotes(id, nextDay)).containsExactly(newer);
-        when(moex.latest("DEMOF", nextDay)).thenReturn(newer);
-        refresh(id, nextClock);
         org.mockito.Mockito.doThrow(unavailable)
                 .when(moex).latest(eq(isin), any(LocalDate.class), any());
         assertThat(live.at(owner, accounts, seven).covered()).isEqualByComparingTo("105");

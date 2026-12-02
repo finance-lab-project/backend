@@ -305,3 +305,59 @@ test('a real manual refresh saves a partial portfolio and retains it after an al
     assert.deepEqual(await rows.allTextContents(), quotes);
     assert.doesNotMatch(quotes.join(' '), /Котировка устарела/);
 });
+
+test('verified ticker and ISIN executions share one live and saved ledger position', async t => {
+    const page = await demoPage(t);
+    await signIn(page);
+    await page.goto('/investments/2026-11');
+    const name = 'Dated identity ' + randomUUID();
+    const create = page.locator('#add-investment-account');
+    await create.locator('[name=name]').fill(name);
+    await create.locator('button[type=submit]').click();
+    await page.locator('.investment-account').filter({ hasText: name }).locator('[data-investment-ledger]').click();
+    const form = page.locator('section[aria-labelledby="add-transaction"] form');
+    const isin = 'XX0000000033';
+    for (const [date, type, instrument, units] of [
+        ['2026-11-23', 'BUY', 'DEMOF', '1'], ['2026-11-24', 'SELL', isin, '1'],
+        ['2026-11-25', 'BUY', isin, '0.5'], ['2026-11-26', 'BUY', 'DEMOF', '0.5'],
+        ['2026-11-26', 'BUY', 'DEMO', '1'],
+    ]) {
+        await form.locator('[name=type]').selectOption(type);
+        for (const [key, value] of Object.entries({ date, instrument, units, unitPrice: '40', currency: 'RUB' })) {
+            await form.locator('[name="' + key + '"]').fill(value);
+        }
+        await Promise.all([page.waitForNavigation(), form.locator('button[type=submit]').click()]);
+    }
+    const panel = page.locator('#market-valuations');
+    const rows = panel.locator('[data-positions] li');
+    const verified = rows.filter({ hasText: /XX0000000033 · Количество: 1 ·.*Оценка: 40 RUB/ });
+    const unpriced = rows.filter({ hasText: /^DEMO · Количество: 1 · Нет котировки$/ });
+    await verified.waitFor();
+    await unpriced.waitFor();
+    assert.equal(await rows.count(), 2);
+    const entries = page.locator('[data-entry-id]');
+    assert.equal(await entries.getByText('DEMOF', { exact: true }).count(), 2);
+    assert.equal(await entries.getByText(isin, { exact: true }).count(), 2);
+    assert.equal(await entries.getByText('DEMO', { exact: true }).count(), 1);
+    const [response] = await Promise.all([
+        page.waitForResponse(r => r.url().endsWith('/ledger/valuations') && r.request().method() === 'POST'),
+        panel.locator('[data-refresh]').click(),
+    ]);
+    assert.equal(response.status(), 200);
+    const holdings = positions => positions.map(p => [p.instrument, p.units, p.price, p.value]);
+    const expected = [[isin, '1', '40', '40'], ['DEMO', '1', null, null]];
+    assert.deepEqual(holdings(await response.json()), expected);
+    const stamp = response.headers()['x-quote-refreshed-at'];
+    assert.ok(stamp);
+
+    // Exercise the retained panel when the live quote request is unavailable.
+    await page.route('**/ledger/valuations', route => route.fulfill({ status: 503 }));
+    await page.reload();
+    const saved = JSON.parse(await panel.getAttribute('data-quotes'));
+    assert.deepEqual(holdings(saved), expected);
+    assert.equal(await panel.getAttribute('data-succeeded-at'), stamp);
+    await verified.waitFor();
+    await unpriced.waitFor();
+    assert.equal(await rows.count(), 2);
+    assert.equal(await panel.locator('[data-manual-refresh] time').getAttribute('datetime'), stamp);
+});
