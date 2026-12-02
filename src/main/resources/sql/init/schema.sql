@@ -343,6 +343,11 @@ CREATE TABLE IF NOT EXISTS fire_exposure_mapping (
     PRIMARY KEY (owner, instrument, effective)
 );
 
+CREATE TABLE IF NOT EXISTS investment_transaction_instrument_type (
+    transaction_id INTEGER PRIMARY KEY REFERENCES investment_transaction(id) ON DELETE CASCADE,
+    instrument_type TEXT NOT NULL
+) STRICT;
+
 CREATE TABLE IF NOT EXISTS fire_exposure_currency (
     owner TEXT NOT NULL, instrument TEXT NOT NULL, effective TEXT NOT NULL, weights TEXT NOT NULL,
     PRIMARY KEY (owner, instrument, effective),
@@ -350,9 +355,16 @@ CREATE TABLE IF NOT EXISTS fire_exposure_currency (
         ON DELETE CASCADE
 ) STRICT;
 
+-- Confirmed ticker aliases keep a saved disclosure attached when the directory is offline.
 CREATE TABLE IF NOT EXISTS fire_dated_alias (
     owner TEXT NOT NULL, ticker TEXT NOT NULL, trade_date TEXT NOT NULL, instrument TEXT NOT NULL,
     PRIMARY KEY (owner, ticker, trade_date)
+) STRICT;
+
+CREATE TABLE IF NOT EXISTS investment_verified_quote (
+    account_id INTEGER NOT NULL REFERENCES investment_account(id) ON DELETE CASCADE,
+    instrument TEXT NOT NULL, trade_date TEXT NOT NULL, evidence TEXT NOT NULL,
+    PRIMARY KEY (account_id, instrument, trade_date)
 ) STRICT;
 
 CREATE TABLE IF NOT EXISTS bond_coupon_schedule (

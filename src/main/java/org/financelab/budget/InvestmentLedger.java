@@ -42,10 +42,15 @@ class InvestmentLedger {
     }
 
     record Entry(long id, String date, Type type, String instrument, String units,
-                 String unitPrice, String amount, String currency, String fee) {
+                 String unitPrice, String amount, String currency, String fee, String instrumentType) {
+        Entry(long id, String date, Type type, String instrument, String units,
+              String unitPrice, String amount, String currency, String fee) {
+            this(id, date, type, instrument, units, unitPrice, amount, currency, fee, "unknown");
+        }
+
         public Map<String, String> fields() {
             return Map.of("date", date, "type", type.name(), "instrument", instrument, "units", units,
-                    "unitPrice", unitPrice, "amount", amount, "currency", currency, "fee", fee);
+                    "unitPrice", unitPrice, "amount", amount, "currency", currency, "fee", fee, "instrumentType", instrumentType);
         }
 
         BigDecimal gross() {
@@ -136,8 +141,11 @@ class InvestmentLedger {
 
     private final JdbcClient jdbc;
 
-    InvestmentLedger(JdbcClient jdbc) {
+    private final ExposureMappings mappings;
+
+    InvestmentLedger(JdbcClient jdbc, ExposureMappings mappings) {
         this.jdbc = jdbc;
+        this.mappings = mappings;
     }
 
     Optional<String> accountName(String owner, long accountId) {
@@ -196,9 +204,26 @@ class InvestmentLedger {
                         rs.getLong("credited_income"))).optional();
     }
 
+    boolean hasReportedCapitalBefore(String owner, long accountId, LocalDate firstTrade) {
+        return jdbc.sql("""
+                SELECT EXISTS (
+                    SELECT 1 FROM investment_month m
+                    JOIN investment_account a ON a.id = m.account_id
+                    LEFT JOIN investment_closing_date d USING (account_id, period)
+                    WHERE a.owner = :owner AND a.id = :account AND
+                        coalesce(d.valuation_date, (SELECT min(f.valuation_date) FROM investment_closing_fx f
+                            WHERE f.account_id = m.account_id AND f.period = m.period),
+                            date(m.period || '-01', '+1 month', '-1 day')) < :firstTrade
+                    AND (m.closing_value != 0 OR EXISTS (SELECT 1 FROM investment_closing_fx f
+                        WHERE f.account_id = m.account_id AND f.period = m.period AND CAST(f.amount AS NUMERIC) != 0)))
+                """).param("owner", owner).param("account", accountId).param("firstTrade", firstTrade.toString())
+                .query(Integer.class).single() != 0;
+    }
+
     List<Entry> read(String owner, long accountId) {
         return jdbc.sql("""
-                SELECT t.* FROM investment_transaction t
+                SELECT t.*, it.instrument_type FROM investment_transaction t
+                LEFT JOIN investment_transaction_instrument_type it ON it.transaction_id = t.id
                 JOIN investment_account a ON a.id = t.account_id
                 WHERE a.owner = ? AND a.id = ?
                 ORDER BY t.operation_date DESC, t.id DESC
@@ -221,7 +246,7 @@ class InvestmentLedger {
 
     OverviewHistory overviewHistory(String owner, Long accountId, LocalDate date) {
         var statement = jdbc.sql("""
-                SELECT t.*, o.position_date, o.value AS opening_value,
+                SELECT t.*, it.instrument_type, o.position_date, o.value AS opening_value,
                        o.account_id IS NULL AND EXISTS (
                            SELECT 1 FROM investment_month m WHERE m.account_id = a.id
                        ) AS missing_opening
@@ -229,6 +254,7 @@ class InvestmentLedger {
                   LEFT JOIN investment_opening o ON o.account_id = a.id AND o.position_date <= :date
                   LEFT JOIN investment_transaction t ON t.account_id = a.id AND t.operation_date <= :date
                        AND (o.position_date IS NULL OR t.operation_date > o.position_date)
+                  LEFT JOIN investment_transaction_instrument_type it ON it.transaction_id = t.id
                  WHERE a.owner = :owner
                 """ + (accountId == null ? "" : " AND a.id = :accountId")
                 + " ORDER BY t.operation_date DESC, t.id DESC")
@@ -254,12 +280,18 @@ class InvestmentLedger {
     private static Entry entry(ResultSet rs) throws SQLException {
         return new Entry(rs.getLong("id"), rs.getString("operation_date"),
                 Type.valueOf(rs.getString("type")), rs.getString("instrument"), rs.getString("units"),
-                rs.getString("unit_price"), rs.getString("amount"), rs.getString("currency"), rs.getString("fee"));
+                rs.getString("unit_price"), rs.getString("amount"), rs.getString("currency"), rs.getString("fee"),
+                java.util.Objects.requireNonNullElse(rs.getString("instrument_type"), "unknown"));
     }
 
     @Transactional
     boolean add(String owner, long accountId, Entry entry, ExchangeRates.Rate rate) {
-        return insert(owner, accountId, entry, rate).isPresent();
+        return add(owner, accountId, entry, rate, null);
+    }
+
+    @Transactional
+    boolean add(String owner, long accountId, Entry entry, ExchangeRates.Rate rate, String identity) {
+        return insert(owner, accountId, entry, rate, identity).isPresent();
     }
 
     List<ImportedTrade> importedTrades(String owner, long accountId) {
@@ -289,14 +321,14 @@ class InvestmentLedger {
         if (source.isEmpty()) return false;
         var imported = source.get();
         if (imported.getValue().equals("accepted")) {
-            long transactionId = insert(owner, accountId, entry, rate).orElseThrow();
+            long transactionId = insert(owner, accountId, entry, rate, null).orElseThrow();
             jdbc.sql("UPDATE investment_trade_import SET transaction_id = ? WHERE id = ?")
                     .params(transactionId, imported.getKey()).update();
         }
         return true;
     }
 
-    private Optional<Long> insert(String owner, long accountId, Entry entry, ExchangeRates.Rate rate) {
+    private Optional<Long> insert(String owner, long accountId, Entry entry, ExchangeRates.Rate rate, String identity) {
         var id = bind(jdbc.sql("""
                 INSERT INTO investment_transaction
                     (operation_date, type, instrument, units, unit_price, amount, currency, fee, account_id)
@@ -304,12 +336,16 @@ class InvestmentLedger {
                 FROM investment_account WHERE owner = :owner AND id = :accountId
                 RETURNING id
                 """), owner, accountId, entry).query(Long.class).optional();
-        id.ifPresent(transaction -> saveRate(transaction, rate));
+        id.ifPresent(transaction -> {
+            saveRate(transaction, rate);
+            saveInstrumentType(transaction, entry.instrumentType());
+            saveIdentity(owner, entry, identity);
+        });
         return id;
     }
 
     @Transactional
-    boolean update(String owner, long accountId, Entry entry, ExchangeRates.Rate rate) {
+    boolean update(String owner, long accountId, Entry entry, ExchangeRates.Rate rate, String identity) {
         boolean updated = bind(jdbc.sql("""
                 UPDATE investment_transaction
                 SET operation_date = :date, type = :type, instrument = :instrument, units = :units,
@@ -318,8 +354,27 @@ class InvestmentLedger {
                   AND EXISTS (SELECT 1 FROM investment_account WHERE id = :accountId AND owner = :owner)
                   AND NOT EXISTS (SELECT 1 FROM investment_trade_import WHERE transaction_id = :id)
                 """), owner, accountId, entry).param("id", entry.id()).update() == 1;
-        if (updated) saveRate(entry.id(), rate);
+        if (updated) {
+            saveRate(entry.id(), rate);
+            saveInstrumentType(entry.id(), entry.instrumentType());
+            saveIdentity(owner, entry, identity);
+        }
         return updated;
+    }
+
+    private void saveIdentity(String owner, Entry entry, String identity) {
+        if (identity == null) return;
+        String ticker = MoexQuotes.holdingKey(entry.instrument());
+        var dated = new ExposureMappings.DatedTicker(ticker, LocalDate.parse(entry.date()));
+        if (MoexQuotes.isIsin(identity)) mappings.recordAlias(owner, dated, identity);
+        else if (ticker.equals(identity)) mappings.markAmbiguous(owner, dated);
+    }
+
+    private void saveInstrumentType(long id, String instrumentType) {
+        jdbc.sql("""
+                INSERT INTO investment_transaction_instrument_type VALUES (?, ?)
+                ON CONFLICT(transaction_id) DO UPDATE SET instrument_type = excluded.instrument_type
+                """).params(id, instrumentType).update();
     }
 
     private void saveRate(long id, ExchangeRates.Rate rate) {

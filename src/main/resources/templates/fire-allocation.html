@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{allocation.title}"></title>
+    <link rel="stylesheet" th:href="@{/budget.css}">
+</head>
+<body>
+<header class="app-bar">
+    <span class="brand">Finance Lab</span>
+    <form th:replace="~{language :: picker(@{/fire/allocation})}"></form>
+    <div th:replace="~{account-actions :: controls(false)}"></div>
+</header>
+<main id="capital-map">
+    <a th:href="@{/fire}">FIRE</a>
+    <h1 th:text="#{allocation.title}"></h1>
+    <form method="get" th:action="@{/fire/allocation}">
+        <label><span th:text="#{allocation.date}"></span> <input name="date" type="date" th:value="${date}" th:max="${today}" required></label>
+        <button type="submit" th:text="#{allocation.show}"></button>
+    </form>
+    <p th:if="${selected.empty}" th:text="#{ui.select-accounts-to-calculate-capital}"></p>
+    <div th:unless="${selected.empty}">
+        <p th:text="#{allocation.accounts(${#strings.listJoin(selected.![name()], ', ')})}"></p>
+        <p th:unless="${report.incompleteAccounts().isEmpty()}" th:text="#{allocation.incomplete(${#strings.listJoin(report.incompleteAccounts(), ', ')})}"></p>
+        <dl class="summary">
+            <div><dt th:text="#{allocation.valued}"></dt><dd id="valued" th:text="${@rubles.display(report.valued())}"></dd></div>
+            <div><dt th:text="#{allocation.covered}"></dt><dd id="covered" th:text="${@rubles.display(report.covered())}"></dd></div>
+        </dl>
+        <p th:if="${report.unpriced() > 0}" th:text="#{allocation.unpriced(${report.unpriced()})}"></p>
+        <p th:if="${report.excluded() > 0}" th:text="#{allocation.outside(${report.excluded()})}"></p>
+        <p th:text="#{allocation.weights}"></p>
+        <section th:each="view : ${ {'ownership','lookThrough','currencies','factors'} }"
+                 th:with="buckets=${view == 'ownership' ? report.ownership() : (view == 'lookThrough' ? report.lookThrough() : (view == 'currencies' ? report.currencies() : report.factors()))}">
+            <h2 th:text="${#messages.msg('allocation.' + view)}"></h2>
+            <dl class="summary">
+                <div th:each="entry : ${buckets}">
+                    <dt th:text="${view == 'ownership' or view == 'lookThrough' or entry.key == 'unknown' ? #messages.msg('allocation.class.' + entry.key) : entry.key}"></dt>
+                    <dd><span th:text="${@rubles.display(entry.value)}"></span>
+                        <span th:if="${report.percent(entry.value) != null}" th:text="|${report.percent(entry.value)}%|"></span></dd>
+                </div>
+            </dl>
+        </section>
+        <p th:text="#{allocation.example}"></p>
+        <h2 th:text="#{allocation.positions}"></h2>
+        <p th:if="${report.holdings().?[direct() == 'unknown'].size() > 0}" th:text="#{allocation.type-help}"></p>
+        <section th:each="holding : ${report.holdings()}" th:with="mapping=${holding.mapping()},failed=${holding.identifier() == invalid}">
+            <h3 th:text="${holding.identifier()}"></h3>
+            <p><span th:text="${#messages.msg('allocation.class.' + holding.direct())}"></span>
+                <span th:if="${holding.value() != null}" th:text="|${holding.value()} ${holding.currency()}|"></span>
+                <span th:if="${holding.tradeDate() != null}" th:text="${@budgetPeriod.date(holding.tradeDate())}"></span>
+                <span data-outside-window th:if="${holding.value() != null and !holding.eligible()}" th:text="#{allocation.excluded}"></span>
+                <span th:if="${holding.value() == null}" th:text="#{allocation.no-price}"></span>
+                <span th:if="${holding.value() != null and holding.rubles() == null}" th:text="#{allocation.no-fx}"></span>
+            </p>
+            <p th:if="${mapping != null}" th:text="|${mapping.effective()} · ${mapping.source()}|"></p>
+            <p th:if="${!holding.cash() and !holding.canMapExposure()}" th:text="#{allocation.needs-isin}"></p>
+            <details th:if="${holding.canMapExposure()}" th:open="${failed}">
+                <summary th:text="#{allocation.edit}"></summary>
+                <form method="post" th:action="@{/fire/allocation}">
+                    <input type="hidden" name="date" th:value="${date}">
+                    <input type="hidden" name="instrument" th:value="${holding.identifier()}">
+                    <p th:if="${failed}" class="error" role="alert" th:text="#{allocation.invalid}"></p>
+                    <label class="setting-field"><span th:text="#{allocation.effective}"></span><input type="date" name="effective" th:value="${failed ? draft.effective() : date}" th:max="${date}" required></label>
+                    <label class="setting-field"><span th:text="#{allocation.source}"></span><input type="text" name="source" maxlength="300" th:value="${failed ? draft.source() : mapping?.source()}" required></label>
+                    <label th:if="${holding.direct() == 'fund'}" class="setting-field"><span th:text="#{allocation.class-input}"></span><textarea name="classes" rows="3" maxlength="8000" th:text="${failed ? draft.classes() : mapping?.classText()}"></textarea></label>
+                    <label th:if="${holding.direct() == 'fund'}" class="setting-field"><span th:text="#{allocation.currency-input}"></span><textarea name="currencies" rows="3" maxlength="8000" th:text="${failed ? draft.currencies() : mapping?.currencyText()}"></textarea></label>
+                    <label class="setting-field"><span th:text="#{allocation.factor-input}"></span><textarea name="factors" rows="3" maxlength="8000" th:text="${failed ? draft.factors() : mapping?.factorText()}"></textarea></label>
+                    <button type="submit" th:text="#{allocation.save}"></button>
+                </form>
+            </details>
+        </section>
+    </div>
+</main>
+</body>
+</html>

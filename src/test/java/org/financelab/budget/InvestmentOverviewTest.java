@@ -35,7 +35,7 @@ class InvestmentOverviewTest {
         new ResourceDatabasePopulator(new ClassPathResource("sql/init/schema.sql")).execute(dataSource);
         var jdbc = JdbcClient.create(dataSource);
         jdbc.sql("INSERT INTO investment_account(id, owner, name) VALUES (1, 'owner', 'First')").update();
-        ledger = new InvestmentLedger(jdbc);
+        ledger = new InvestmentLedger(jdbc, new ExposureMappings(jdbc));
         overview = new InvestmentOverview(ledger, new MarketValuations(true, new StandardEnvironment(), null),
                 new BudgetPeriod("2026-11"));
     }

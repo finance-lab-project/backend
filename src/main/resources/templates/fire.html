@@ -22,6 +22,7 @@
     </aside>
     <main id="fire">
         <h1>FIRE</h1>
+        <a th:href="@{/fire/allocation(date=${valuationDate})}" th:text="#{allocation.title}"></a>
         <p th:if="${saved}" class="notice" role="status" th:text="#{ui.settings-saved}">Настройки сохранены.</p>
         <div class="fire-progress">
             <section aria-labelledby="capital-progress">

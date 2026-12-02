@@ -23,6 +23,13 @@
             <label><span th:text="#{ledger.instrument}">Код инструмента или ISIN</span>
                 <input name="instrument" type="text" maxlength="120" th:value="${fields.get('instrument')}">
             </label>
+            <label><span th:text="#{allocation.direct}"></span>
+                <select name="instrumentType">
+                    <option th:each="type : ${instrumentTypes}" th:value="${type}"
+                            th:selected="${type == fields.get('instrumentType')}"
+                            th:text="${#messages.msg('allocation.class.' + type)}"></option>
+                </select>
+            </label>
             <label><span th:text="#{ledger.units}">Количество</span>
                 <input name="units" type="text" inputmode="decimal" th:value="${fields.get('units')}">
             </label>

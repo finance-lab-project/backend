@@ -4,15 +4,22 @@ import java.math.BigDecimal;
 import java.nio.file.Path;
 import java.nio.charset.StandardCharsets;
 import java.time.Clock;
+import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalDate;
 import java.time.YearMonth;
 import java.time.ZoneOffset;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.CountDownLatch;
+import java.util.concurrent.Executors;
+import java.util.concurrent.TimeUnit;
+import java.util.function.Function;
 import org.jsoup.Jsoup;
 import org.jsoup.nodes.Document;
 import org.jsoup.nodes.Element;
+import org.springframework.http.HttpStatus;
+import org.springframework.web.server.ResponseStatusException;
 import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.util.LinkedMultiValueMap;
@@ -26,6 +33,7 @@ import org.springframework.web.context.support.GenericWebApplicationContext;
 
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
+import static org.assertj.core.api.Assertions.catchThrowable;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.get;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.status;
@@ -330,6 +338,70 @@ class CurrencyReportingTest {
     private static void assertPayoutReports(MockMvc mvc, String report, String expected) throws Exception {
         assertThat(page(mvc, report).expectFirst("#portfolio-income").text()).isEqualTo(expected);
         assertThat(page(mvc, "/fire").expectFirst("#income-total").text()).isEqualTo(expected);
+    }
+
+    @Test
+    void slowFailedStockRefreshAllowsAnUnrelatedLedgerSave() throws Exception {
+        var first = Clock.fixed(Instant.parse("2026-11-28T12:00:00Z"), ZoneOffset.UTC);
+        var next = Clock.offset(first, Duration.ofDays(1));
+        var nextDate = LocalDate.of(2026, 11, 29);
+        var isin = "XX0000000033";
+        var quote = new MarketValuations.Quote(isin, nextDate.minusDays(2), "TEST", "RUB", BigDecimal.TEN, null, null);
+        var verified = new MarketValuations.Quote(isin, nextDate.minusDays(1), "TEST", "RUB", BigDecimal.ONE, null, null);
+        var providerPaused = new CountDownLatch(1);
+        var releaseProvider = new CountDownLatch(1);
+        var provider = new MoexQuotes() {
+            @Override
+            MarketValuations.Quote latest(String instrument, LocalDate date,
+                                          Function<ExposureMappings.DatedTicker, String> datedIdentity) {
+                return date.equals(nextDate) ? verified : quote;
+            }
+
+            @Override
+            MarketValuations.Quote latest(String instrument, LocalDate date) {
+                if (!date.equals(nextDate)) return quote;
+                providerPaused.countDown();
+                try {
+                    if (!releaseProvider.await(15, TimeUnit.SECONDS)) {
+                        throw new AssertionError("Timed out waiting to release the quote provider");
+                    }
+                } catch (InterruptedException interrupted) {
+                    Thread.currentThread().interrupt();
+                    throw new AssertionError(interrupted);
+                }
+                throw new ResponseStatusException(HttpStatus.SERVICE_UNAVAILABLE);
+            }
+        };
+
+        try (var app = start(provider); var executor = Executors.newFixedThreadPool(2)) {
+            var owner = "owner-a";
+            var store = app.getBean(InvestmentStore.class);
+            store.addAccount(owner, "Stock refresh");
+            store.addAccount(owner, "Unrelated ledger");
+            var accounts = store.read(owner, YearMonth.of(2026, 11));
+            var stockAccount = accounts.stream().filter(a -> a.name().equals("Stock refresh")).findFirst().orElseThrow().id();
+            var otherAccount = accounts.stream().filter(a -> a.name().equals("Unrelated ledger")).findFirst().orElseThrow().id();
+            var trade = new InvestmentLedger.Entry(0, "2026-11-27", InvestmentLedger.Type.BUY,
+                    isin, "1", "10", "", "RUB", "0");
+            var deposit = new InvestmentLedger.Entry(0, "2026-11-29", InvestmentLedger.Type.TRANSFER_IN,
+                    "", "", "", "100", "RUB", "0");
+            var stocks = app.getBean(StockRefreshes.class);
+            var initial = stocks.refresh(stockAccount, List.of(trade), first);
+            var refresh = executor.submit(() ->
+                    catchThrowable(() -> stocks.refresh(stockAccount, List.of(trade), next)));
+            try {
+                assertThat(providerPaused.await(5, TimeUnit.SECONDS)).isTrue();
+                var ledger = app.getBean(InvestmentLedger.class);
+                var save = executor.submit(() -> ledger.add(owner, otherAccount, deposit, null));
+                assertThat(save.get(4, TimeUnit.SECONDS)).isTrue();
+            } finally {
+                releaseProvider.countDown();
+            }
+            assertThat(refresh.get(5, TimeUnit.SECONDS)).isInstanceOf(ResponseStatusException.class);
+            assertThat(stocks.saved(stockAccount))
+                    .isEqualTo(new StockRefreshes.Saved(initial.succeededAt(), initial.positions(), true));
+            assertThat(stocks.retainedQuotes(stockAccount, nextDate)).containsExactly(verified);
+        }
     }
 
     @Test

@@ -185,7 +185,7 @@ class MarketValuations {
         return valueHoldings(holdings, date, quoteAtDate);
     }
 
-    private static BigDecimal signedUnits(InvestmentLedger.Entry entry) {
+    static BigDecimal signedUnits(InvestmentLedger.Entry entry) {
         BigDecimal units = new BigDecimal(entry.units());
         return entry.type() == InvestmentLedger.Type.SELL ? units.negate() : units;
     }

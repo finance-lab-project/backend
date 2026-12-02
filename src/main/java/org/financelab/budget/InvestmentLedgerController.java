@@ -129,7 +129,11 @@ class InvestmentLedgerController {
             response.setStatus(HttpStatus.UNPROCESSABLE_CONTENT.value());
             return view(owner, month, accountId, model);
         }
-        boolean saved = entryId == null ? ledger.add(owner, accountId, entry, rate) : ledger.update(owner, accountId, entry, rate);
+        String ticker = MoexQuotes.holdingKey(entry.instrument());
+        String identity = entry.type().trade() && !MoexQuotes.isIsin(ticker)
+                ? valuations.stableInstrumentId(ticker, LocalDate.parse(entry.date())) : null;
+        boolean saved = entryId == null ? ledger.add(owner, accountId, entry, rate, identity)
+                : ledger.update(owner, accountId, entry, rate, identity);
         if (!saved) throw notFound();
         return "redirect:" + path;
     }
@@ -217,6 +221,7 @@ class InvestmentLedgerController {
         model.addAttribute("ledgerPath", path);
         model.addAttribute("stockRefresh", stockRefreshes.saved(accountId));
         model.addAttribute("types", Type.values());
+        model.addAttribute("instrumentTypes", List.of("unknown", "equity", "bond", "fund", "cash", "other"));
         model.addAttribute("entries", entries);
         var imports = ledger.importedTrades(owner, accountId);
         model.addAttribute("tradeImports", imports);
@@ -277,11 +282,16 @@ class InvestmentLedgerController {
                 || (type.transfer() && !instrument.isEmpty())) {
             throw new IllegalArgumentException(InterfaceLanguage.text("ledger.invalid-instrument"));
         }
+        String instrumentType = field(fields, "instrumentType");
+        if (!type.trade() || instrumentType.isEmpty()) instrumentType = "unknown";
+        if (!instrumentType.equals("unknown") && !ExposureMappings.CLASSES.contains(instrumentType)) {
+            throw new IllegalArgumentException(InterfaceLanguage.text("ledger.invalid-instrument"));
+        }
         return new Entry(id, date, type, instrument,
                 decimal(fields, "units", "ledger.units", type.trade(), type.trade()),
                 decimal(fields, "unitPrice", "ledger.unit-price", type.trade(), type.trade()),
                 monetary(fields, "amount", "ledger.amount", !type.trade(), !type.trade(), currency), currency,
-                monetary(fields, "fee", "ledger.fee-short", false, true, currency));
+                monetary(fields, "fee", "ledger.fee-short", false, true, currency), instrumentType);
     }
 
     private static LocalDate parseDate(String date, String error) {
