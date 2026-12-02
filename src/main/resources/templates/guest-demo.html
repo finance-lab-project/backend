@@ -62,6 +62,7 @@
             <div><dt th:text="#{guest.capital}">Капитал</dt><dd th:text="${@rubles.display(capital)}"></dd></div>
             <div><dt th:text="#{ui.target}">Цель</dt><dd th:text="${@rubles.display(capitalGoal)}"></dd></div>
             <div><dt th:text="#{ui.achieved}">Достигнуто</dt><dd th:text="|${progress}%|"></dd></div>
+            <div><dt th:text="#{ui.remaining-to-save}">Осталось накопить</dt><dd th:text="${@rubles.display(remaining)}"></dd></div>
         </dl>
     </section>
 </main>

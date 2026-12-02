@@ -54,8 +54,8 @@ class BudgetSecurityConfiguration {
                         .requestMatchers("/budget.css", "/month.js", "/error", "/privacy", "/register", "/recover",
                                 "/favicon.svg", "/robots.txt").permitAll()
                         .requestMatchers(HttpMethod.POST, "/language").permitAll()
-                        .requestMatchers(HttpMethod.GET, "/", "/demo").permitAll()
-                        .requestMatchers(HttpMethod.HEAD, "/", "/demo").permitAll()
+                        .requestMatchers(HttpMethod.GET, "/", "/demo", "/guide", "/project").permitAll()
+                        .requestMatchers(HttpMethod.HEAD, "/", "/demo", "/guide", "/project").permitAll()
                         .requestMatchers("/demo", "/demo/**").denyAll()
                         .anyRequest().hasRole("OWNER"))
                 .addFilterBefore(new AccountSessionFilter(accounts), CsrfFilter.class)

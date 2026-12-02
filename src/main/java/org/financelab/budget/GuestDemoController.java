@@ -20,6 +20,16 @@ class GuestDemoController {
             new Account("guest.deposit", 420_000, 4_100));
     private static final long CAPITAL_GOAL = 6_000_000;
 
+    @GetMapping("/guide")
+    String guide() {
+        return "guide";
+    }
+
+    @GetMapping("/project")
+    String project() {
+        return "project";
+    }
+
     @GetMapping("/demo")
     String demo(Model model) {
         long capital = ACCOUNTS.stream().mapToLong(Account::balance).sum();
@@ -32,6 +42,7 @@ class GuestDemoController {
         model.addAttribute("investmentIncome", ACCOUNTS.stream().mapToLong(Account::income).sum());
         model.addAttribute("capitalGoal", CAPITAL_GOAL);
         model.addAttribute("progress", capital * 100 / CAPITAL_GOAL);
+        model.addAttribute("remaining", Math.max(0, CAPITAL_GOAL - capital));
         return "guest-demo";
     }
 }

@@ -21,5 +21,11 @@
         <a class="button secondary" th:href="@{/login}" th:text="#{guest.owner-login}">Вход для владельца</a>
     </nav>
 </main>
+<footer class="site-footer">
+    <nav class="guest-links" th:attr="aria-label=#{public.nav}">
+        <a th:href="@{/guide}" th:text="#{guide.heading}"></a>
+        <a th:href="@{/project}" th:text="#{project.heading}"></a>
+    </nav>
+</footer>
 </body>
 </html>

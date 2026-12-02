@@ -192,3 +192,8 @@ input[aria-invalid="true"] { border-color: var(--error); }
     white-space: pre-wrap;
     overflow-wrap: anywhere;
 }
+
+.reading-page { max-width: 52rem; }
+.reading-page section { margin-block: 2rem; }
+.reading-page section > :is(p, a) { margin-block: .6rem; }
+.reading-page section > a { display: inline-block; }

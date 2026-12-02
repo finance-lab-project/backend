@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" th:content="#{guide.description}">
+    <title th:text="#{guide.title}"></title>
+    <link rel="icon" th:href="@{/favicon.svg}" type="image/svg+xml">
+    <link rel="stylesheet" th:href="@{/budget.css}">
+</head>
+<body>
+<header class="app-bar">
+    <a class="brand" th:href="@{/}">Finance Lab</a>
+    <form th:replace="~{language :: picker(@{/guide})}"></form>
+</header>
+<main class="guest-page reading-page">
+    <h1 th:text="#{guide.heading}"></h1>
+    <p th:text="#{guide.description}"></p>
+    <section aria-labelledby="budget">
+        <h2 id="budget" th:text="#{guide.budget}"></h2>
+        <p th:text="#{guide.month}"></p>
+        <p th:text="#{guide.budget-example}"></p>
+        <a th:href="@{/demo} + '#budget'" th:text="#{guide.open-budget}"></a>
+    </section>
+    <section aria-labelledby="investments">
+        <h2 id="investments" th:text="#{guide.investments}"></h2>
+        <p th:text="#{guide.invest}"></p>
+        <p th:text="#{guide.invest-example}"></p>
+        <a th:href="@{/demo} + '#investments-demo'" th:text="#{guide.open-invest}"></a>
+    </section>
+    <section aria-labelledby="guide-fire">
+        <h2 id="guide-fire" th:text="#{guide.fire}"></h2>
+        <p th:text="#{guide.fire-action}"></p>
+        <p th:text="#{guide.fire-example}"></p>
+        <a th:href="@{/demo} + '#fire'" th:text="#{guide.open-fire}"></a>
+    </section>
+    <nav class="guest-links" th:attr="aria-label=#{public.nav}">
+        <a th:href="@{/project}" th:text="#{project.heading}"></a>
+    </nav>
+</main>
+</body>
+</html>

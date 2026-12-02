@@ -18,7 +18,7 @@ const baseline = {
     median: { performance: 1, accessibility: 1, 'best-practices': 0.96 },
 };
 const minimumMedian = { ...baseline.median, performance: 0.95 };
-const requiredPublic = ['/login', '/privacy'];
+const requiredPublic = ['/login', '/privacy', '/guide', '/project'];
 const optionalPublic = ['/', '/demo'];
 const authenticatedRoutes = ['/months/2027-03', '/years/2027', '/investments/2027-03', '/fire'];
 
@@ -57,12 +57,12 @@ function assertPublicCrawlAllowed(policy, routes) {
     }
 }
 
-test('public crawl check rejects a valid policy that blocks either required route', () => {
+test('public crawl check rejects a valid policy that blocks any required route', () => {
     const allow = requiredPublic.map(route => 'Allow: ' + route + '$');
     assert.doesNotThrow(() => assertPublicCrawlAllowed(
         ['User-agent: *', ...allow, 'Disallow: /'].join('\n'), requiredPublic));
     for (const [index, route] of requiredPublic.entries()) {
-        const policy = ['User-agent: *', allow[1 - index], 'Disallow: /'].join('\n');
+        const policy = ['User-agent: *', ...allow.filter((_, allowedIndex) => allowedIndex !== index), 'Disallow: /'].join('\n');
         assert.throws(() => assertPublicCrawlAllowed(policy, requiredPublic), new RegExp('blocks crawling ' + route));
     }
     assert.throws(() => assertPublicCrawlAllowed('User-agent: *\nDisallow: /', requiredPublic), /blocks crawling/);
