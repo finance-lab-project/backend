@@ -1,0 +1,70 @@
+<!doctype html>
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" content="Откройте демо Finance Lab и посмотрите бюджет, инвестиции и прогресс FIRE на примере с демонстрационными данными." th:content="#{guest-demo.meta-description}">
+    <title th:text="#{guest.demo-title}">Демо · Finance Lab</title>
+    <link rel="stylesheet" th:href="@{/budget.css}">
+</head>
+<body>
+<header class="app-bar">
+    <a class="brand" th:href="@{/}">Finance Lab</a>
+    <a class="button secondary" th:href="@{/login}" th:text="#{guest.owner-login}">Вход для владельца</a>
+    <form th:replace="~{language :: picker(@{/demo})}"></form>
+</header>
+<main class="guest-page">
+    <h1 th:text="#{guest.demo-heading}">Демо Finance Lab</h1>
+    <p class="notice" th:text="#{guest.read-only}">Вымышленные данные · только просмотр</p>
+    <nav class="guest-links" aria-label="Разделы демо" th:attr="aria-label=#{guest.sections}">
+        <a class="button secondary" href="#budget" th:text="#{ui.budget}">Бюджет</a>
+        <a class="button secondary" href="#investments-demo" th:text="#{ui.investments}">Инвестиции</a>
+        <a class="button secondary" href="#fire">FIRE</a>
+    </nav>
+    <section id="budget" aria-labelledby="guest-budget-heading">
+        <h2 id="guest-budget-heading" th:text="#{guest.budget-period}">Бюджет · Март 2027</h2>
+        <dl class="summary">
+            <div><dt th:text="#{ui.income}">Доход</dt><dd th:text="${@rubles.display(income)}"></dd></div>
+            <div><dt th:text="#{ui.spending}">Расходы</dt><dd th:text="${@rubles.display(spending)}"></dd></div>
+            <div><dt th:text="#{guest.contributions}">Взносы в инвестиции</dt><dd th:text="${@rubles.display(contributions)}"></dd></div>
+        </dl>
+        <table aria-labelledby="guest-budget-heading">
+            <thead><tr><th scope="col" th:text="#{ui.category}">Категория</th><th scope="col" th:text="#{guest.plan}">План</th><th scope="col" th:text="#{guest.actual}">Факт</th></tr></thead>
+            <tbody>
+            <tr th:each="category : ${categories}">
+                <th scope="row" th:text="${#messages.msg(category.nameKey())}"></th>
+                <td data-label="План" th:attr="data-label=#{guest.plan}" th:text="${@rubles.display(category.planned())}"></td>
+                <td data-label="Факт" th:attr="data-label=#{guest.actual}" th:text="${@rubles.display(category.spent())}"></td>
+            </tr>
+            </tbody>
+        </table>
+    </section>
+    <section id="investments-demo" aria-labelledby="guest-investments-heading">
+        <h2 id="guest-investments-heading" th:text="#{guest.investment-period}">Инвестиции · Март 2027</h2>
+        <dl class="summary">
+            <div><dt th:text="#{ui.portfolio-value}">Стоимость портфеля</dt><dd th:text="${@rubles.display(capital)}"></dd></div>
+            <div><dt th:text="#{ui.credited-income}">Зачисленный доход</dt><dd th:text="${@rubles.display(investmentIncome)}"></dd></div>
+        </dl>
+        <table aria-labelledby="guest-investments-heading">
+            <thead><tr><th scope="col" th:text="#{guest.account}">Счёт</th><th scope="col" th:text="#{guest.balance}">Остаток</th><th scope="col" th:text="#{ui.income}">Доход</th></tr></thead>
+            <tbody>
+            <tr th:each="account : ${accounts}">
+                <th scope="row" th:text="${#messages.msg(account.nameKey())}"></th>
+                <td data-label="Остаток" th:attr="data-label=#{guest.balance}" th:text="${@rubles.display(account.balance())}"></td>
+                <td data-label="Доход" th:attr="data-label=#{ui.income}" th:text="${@rubles.display(account.income())}"></td>
+            </tr>
+            </tbody>
+        </table>
+    </section>
+    <section id="fire" aria-labelledby="guest-fire-heading">
+        <h2 id="guest-fire-heading" th:text="#{guest.fire-target}">FIRE · Цель по капиталу</h2>
+        <dl class="summary">
+            <div><dt th:text="#{guest.capital}">Капитал</dt><dd th:text="${@rubles.display(capital)}"></dd></div>
+            <div><dt th:text="#{ui.target}">Цель</dt><dd th:text="${@rubles.display(capitalGoal)}"></dd></div>
+            <div><dt th:text="#{ui.achieved}">Достигнуто</dt><dd th:text="|${progress}%|"></dd></div>
+            <div><dt th:text="#{ui.remaining-to-save}">Осталось накопить</dt><dd th:text="${@rubles.display(remaining)}"></dd></div>
+        </dl>
+    </section>
+</main>
+</body>
+</html>

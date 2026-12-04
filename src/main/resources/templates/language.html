@@ -1,0 +1,10 @@
+<form xmlns:th="http://www.thymeleaf.org" th:fragment="picker(fallback)"
+      th:action="@{/language}" method="post" class="language-picker">
+    <input type="hidden" name="screen" th:value="${@interfaceLanguage.currentScreen(fallback)}">
+    <label for="interface-language" th:text="#{interface.language}"></label>
+    <select id="interface-language" name="language">
+        <option value="ru" lang="ru" th:selected="${#locale.language == 'ru'}">Русский</option>
+        <option value="en" lang="en" th:selected="${#locale.language == 'en'}">English</option>
+    </select>
+    <button class="text-button" type="submit" th:text="#{interface.apply}"></button>
+</form>

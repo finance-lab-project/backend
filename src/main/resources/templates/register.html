@@ -1,0 +1,39 @@
+<!doctype html>
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{account.register-title}">Регистрация · Finance Lab</title>
+    <link rel="stylesheet" th:href="@{/budget.css}">
+</head>
+<body>
+<header class="app-bar"><span class="brand">Finance Lab</span></header>
+<main class="login">
+    <h1 th:text="#{account.register-heading}">Создать учётную запись</h1>
+    <th:block th:if="${recoveryCode != null}">
+        <div th:replace="~{recovery-code :: result(#{account.registered})}"></div>
+    </th:block>
+    <th:block th:unless="${recoveryCode != null}">
+        <p><a th:href="@{/privacy}" th:text="#{account.register-privacy}">Прочитать политику обработки данных</a></p>
+        <p th:if="${accountError}" th:text="${accountError}" role="alert" class="notice error"></p>
+        <form th:action="@{/register}" method="post">
+            <label for="username" th:text="#{ui.username}">Имя пользователя</label>
+            <input id="username" name="username" required autocomplete="username" autocapitalize="none"
+                   spellcheck="false" pattern="[a-zA-Z0-9][a-zA-Z0-9._\-]{2,63}"
+                   aria-describedby="username-help">
+            <small id="username-help" th:text="#{account.username-help}">Имя содержит 3–64 латинские буквы, цифры, точки, дефисы или подчёркивания и начинается с буквы или цифры.</small>
+            <label for="password" th:text="#{ui.password}">Пароль</label>
+            <input id="password" name="password" type="password" required minlength="12" maxlength="72"
+                   autocomplete="new-password" aria-describedby="password-help">
+            <small id="password-help" th:text="#{account.password-help}">От 12 символов, не более 72 байт.</small>
+            <label><input type="checkbox" name="privacyNotice" th:value="${privacyVersion}" required>
+                <span th:text="#{account.acknowledgement}">Я ознакомился с политикой обработки данных</span></label>
+            <button type="submit" class="primary" th:text="#{account.register}">Зарегистрироваться</button>
+        </form>
+        <form th:replace="~{language :: picker(@{/register})}"></form>
+    </th:block>
+    <p><a th:href="@{/login}" th:text="#{ui.sign-in}">Войти</a></p>
+</main>
+<footer th:replace="~{footer :: site-footer}"></footer>
+</body>
+</html>

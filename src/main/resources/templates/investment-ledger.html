@@ -1,0 +1,201 @@
+<!doctype html>
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{ledger.title}">Операции по счёту · Finance Lab</title>
+    <link rel="stylesheet" th:href="@{/budget.css}">
+    <script defer th:attr="data-search-input=#{ledger.search-input},
+            data-searching=#{ledger.searching},
+            data-choose-instrument=#{ledger.choose-instrument},
+            data-no-matches=#{ledger.no-matches},
+            data-selected=#{ledger.selected},
+            data-search-unavailable=#{ledger.search-unavailable}"
+            th:src="@{/instrument-search.js}"></script>
+    <script defer th:attr="data-per-unit=#{ledger.per-unit},
+            data-percent-of-face=#{ledger.percent-of-face},
+            data-synthetic-source=#{ledger.synthetic-source},
+            data-units=#{ledger.units},
+            data-no-quote=#{ledger.no-quote},
+            data-board=#{ledger.board},
+            data-quote=#{ledger.quote},
+            data-quote-currency=#{ledger.quote-currency},
+            data-trade-date=#{ledger.trade-date},
+            data-age-days=#{ledger.age-days},
+            data-stale=#{ledger.stale},
+            data-nominal=#{ledger.nominal},
+            data-accrued=#{ledger.accrued},
+            data-clean-value=#{ledger.clean-value},
+            data-value=#{ledger.value},
+            data-no-data=#{ledger.no-data},
+            data-refreshing=#{ledger.refreshing},
+            data-msk=#{ledger.msk},
+            data-checked=#{ledger.checked},
+            data-no-positions=#{ledger.no-positions},
+            data-refresh-cached=#{ledger.refresh-cached},
+            data-refresh-failed=#{ledger.refresh-failed}"
+            th:src="@{/market-valuations.js}"></script>
+    <script defer th:src="@{/investment-overview.js}"></script>
+</head>
+<body>
+<header class="app-bar">
+    <span class="brand">Finance Lab</span>
+    <form th:replace="~{language :: picker(${ledgerPath})}"></form>
+    <div th:replace="~{account-actions :: controls(false)}"></div>
+</header>
+<div class="layout">
+    <aside>
+        <nav th:replace="~{product-navigation :: sections('investments', @{/months/{p}(p=${period})})}"></nav>
+    </aside>
+    <main id="investment-ledger">
+        <a th:href="@{/investments/{p}(p=${period})}" th:text="#{ledger.back}">К счетам</a>
+        <h1 th:text="#{ledger.heading(${accountName})}"></h1>
+        <nav class="investment-links" aria-label="Разделы счёта" th:aria-label="#{overview.account-sections}">
+            <a href="#portfolio-holdings" th:text="#{overview.month-holdings}">Позиции за выбранный месяц</a>
+            <a href="#market-valuations-title" th:text="#{overview.current-holdings}">Текущие позиции</a>
+            <a th:href="@{${ledgerPath + '/coupons'}}" th:text="#{coupon.title}"></a>
+            <a href="#transaction-history" th:text="#{ledger.history}">История операций</a>
+            <a href="#add-transaction" th:text="#{ledger.add-transaction}">Добавить операцию</a>
+        </nav>
+        <p th:if="${error}" class="error" role="alert" th:text="${error}"></p>
+        <section aria-labelledby="account-overview-title">
+            <h2 id="account-overview-title" th:text="#{overview.account-title(${periodTitle})}"></h2>
+            <p role="status" id="overview-status" th:attr="data-failure=#{overview.failed}" th:text="#{overview.loading-account}">Загрузка оценки счёта…</p>
+            <div id="ledger-overview" th:attr="data-url=@{${ledgerPath + '/overview'}}"></div>
+        </section>
+        <section aria-labelledby="opening-position">
+            <h2 id="opening-position" th:text="#{ledger.opening}">Начальная позиция</h2>
+            <p class="hint" th:text="#{ledger.opening-help}">Укажите стоимость счёта на конец дня, с которого начинается неполная история.
+                Для дохода по операциям учитываются выплаты после этой даты. Сохранённые месячные записи имеют приоритет.</p>
+            <p th:if="${openingError}" class="error" role="alert" th:text="${openingError}"></p>
+            <form id="opening-form" th:action="@{${ledgerPath + '/opening'}}" method="post">
+                <div class="field-grid">
+                    <label><span th:text="#{ledger.opening-date}">Дата позиции</span>
+                        <input type="date" name="openingDate" required
+                               th:value="${openingDraft != null ? openingDraft.get('openingDate') : (opening == null ? '' : opening.date())}">
+                    </label>
+                    <label><span th:text="#{ledger.opening-value}">Стоимость, ₽</span>
+                        <input type="text" inputmode="numeric" name="openingValue" required
+                               th:value="${openingDraft != null ? openingDraft.get('openingValue') : (opening == null ? '' : @rubles.number(opening.value()))}">
+                    </label>
+                </div>
+                <button class="secondary" type="submit" th:text="#{ledger.save-opening}">Сохранить позицию</button>
+            </form>
+        </section>
+        <section aria-labelledby="recorded-balance">
+            <h2 id="recorded-balance" th:text="#{ledger.monthly-last}">Последняя месячная запись</h2>
+            <p th:if="${snapshot == null}" th:text="#{ledger.monthly-none}">К выбранному месяцу записей нет.</p>
+            <dl th:if="${snapshot != null}">
+                <dt th:text="#{ledger.monthly-month}">Месяц</dt>
+                <dd data-snapshot-period th:text="${snapshot.period()}"></dd>
+                <dt th:text="#{ledger.monthly-value}">Стоимость или остаток на конец месяца</dt>
+                <dd data-snapshot-value th:insert="~{currency-values :: budgetTotal(${snapshotValue})}"></dd>
+                <dt th:text="#{ledger.monthly-income}">Зачисленный доход по записи</dt>
+                <dd data-snapshot-income th:text="${@rubles.display(snapshot.creditedIncome())}"></dd>
+            </dl>
+        </section>
+        <section aria-labelledby="monthly-movements">
+            <h2 id="monthly-movements" th:text="#{ledger.monthly-movements(${period})}"></h2>
+            <p th:if="${movements.isEmpty()}" th:text="#{ledger.monthly-empty}">За этот месяц операций нет.</p>
+            <div th:unless="${movements.isEmpty()}" data-booked-rub>
+                <h3 th:text="#{ledger.monthly-booked-rub}"></h3>
+                <dl>
+                    <dt th:text="#{ledger.monthly-net}"></dt>
+                    <dd data-net-cash th:text="${rubMovement.net() == null ? #messages.msg('fx.incomplete-stored-rate') : @rubles.display(rubMovement.net())}"></dd>
+                    <dt th:text="#{ledger.monthly-gross}"></dt>
+                    <dd data-payouts th:text="${rubMovement.payouts() == null ? #messages.msg('fx.incomplete-stored-rate') : @rubles.display(rubMovement.payouts())}"></dd>
+                    <dt th:text="#{ledger.monthly-transfers}"></dt>
+                    <dd data-net-transfers th:text="${rubMovement.transfers() == null ? #messages.msg('fx.incomplete-stored-rate') : @rubles.display(rubMovement.transfers())}"></dd>
+                </dl>
+            </div>
+            <div th:each="movement : ${movements}" th:attr="data-movement-currency=${movement.key}">
+                <h3 th:text="${movement.key}"></h3>
+                <dl>
+                    <dt th:text="#{ledger.monthly-net}">Чистое движение денег</dt>
+                    <dd data-net-cash th:text="${movement.value.netText()}"></dd>
+                    <dt th:text="#{ledger.monthly-gross}">Выплаты до комиссий и налогов</dt>
+                    <dd data-payouts th:text="${movement.value.payoutsText()}"></dd>
+                    <dt th:text="#{ledger.monthly-transfers}">Пополнения за вычетом выводов</dt>
+                    <dd data-net-transfers th:text="${movement.value.transfersText()}"></dd>
+                </dl>
+            </div>
+            <p class="hint" th:text="#{ledger.monthly-hint}">Для расчёта остатка денег нужен начальный остаток. Месячная запись показана отдельно от операций.</p>
+        </section>
+        <section aria-labelledby="add-transaction">
+            <h2 id="add-transaction" th:text="#{ledger.add-transaction}">Добавить операцию</h2>
+            <form th:replace="~{investment-transaction-form :: editor(
+                       ${ledgerPath}, ${ledgerPath + '/instruments'}, ${newFields}, #{ledger.add})}"></form>
+        </section>
+        <section aria-labelledby="trade-import">
+            <h2 id="trade-import" th:text="#{ledger.import-title}"></h2>
+            <form th:action="@{${ledgerPath + '/import'}}" method="post">
+                <label for="import-trade-row" th:text="#{ledger.import-row}"></label>
+                <p id="import-trade-format" class="hint" th:text="#{ledger.import-format}"></p>
+                <textarea id="import-trade-row" name="row" rows="2" required
+                          aria-describedby="import-trade-format"></textarea>
+                <button type="submit" th:text="#{ledger.import-submit}"></button>
+            </form>
+            <ul th:unless="${tradeImports.isEmpty()}">
+                <li th:each="imported : ${tradeImports}" th:attr="data-import-status=${imported.reason()}">
+                    <strong th:text="${#messages.msg('ledger.import-status.' + imported.reason())}"></strong>
+                    <pre class="imported-trade-row" th:text="${imported.sourceRow()}"></pre>
+                </li>
+            </ul>
+        </section>
+        <section aria-labelledby="market-valuations-title">
+            <h2 id="market-valuations-title" th:text="#{ledger.market-value}">Рыночная оценка позиций</h2>
+            <div id="market-valuations"
+                 th:attr="data-url=@{${ledgerPath + '/valuations'}},data-quotes=${stockRefresh.positions()},
+                          data-succeeded-at=${stockRefresh.succeededAt()},data-failed=${stockRefresh.failed()}">
+                <form data-refresh-form method="post" th:action="@{${ledgerPath + '/valuations'}}">
+                    <button type="submit" data-refresh th:text="#{ledger.refresh}">Обновить котировки</button>
+                </form>
+                <label><span th:text="#{ledger.auto-refresh}">Автообновление на этой странице</span>
+                    <select data-interval>
+                        <option value="0" th:text="#{ledger.off}">Выключено</option>
+                        <option value="1" th:text="#{ledger.each-minute}">Каждую минуту</option>
+                        <option value="5" th:text="#{ledger.five-minutes}">Каждые 5 минут</option>
+                        <option value="15" th:text="#{ledger.fifteen-minutes}">Каждые 15 минут</option>
+                    </select>
+                </label>
+                <p data-manual-refresh><span th:text="#{ledger.last-refresh}">Последнее успешное обновление кнопкой:</span> <time>—</time>
+                    <span data-no-success th:text="#{fx.no-success}">Обновлений ещё не было.</span>
+                    <span data-successful-source></span>
+                </p>
+                <p role="status"></p>
+                <ul data-positions></ul>
+            </div>
+        </section>
+        <section aria-labelledby="transaction-history">
+            <h2 id="transaction-history" th:text="#{ledger.history}">История операций</h2>
+            <a th:href="@{/exchange-rates(date=${valuationDate})}" th:text="#{fx.rates}">Курсы валют</a>
+            <p th:unless="${entries.isEmpty()}" id="historical-total"
+               th:text="${historicalTotal == null ? #messages.msg('fx.transaction-incomplete') : #messages.msg('fx.transactions') + ' · ' + @rubles.display(historicalTotal)}"></p>
+            <ul th:unless="${entries.isEmpty()}">
+                <li th:each="subtotal : ${historicalOriginal}" th:text="|${subtotal.value.toPlainString()} ${subtotal.key}|"></li>
+            </ul>
+            <p th:if="${entries.isEmpty()}" th:text="#{ledger.no-transactions}">Операций пока нет.</p>
+            <details class="plan-row" th:each="entry : ${entries}" th:open="${draftId == entry.id()}"
+                     th:attr="data-entry-id=${entry.id()}">
+                <summary>
+                    <time th:datetime="${entry.date()}" th:text="${@budgetPeriod.date(entry.date())}"></time>
+                    <span th:text="${entry.type().label()}"></span>
+                    <span th:text="${entry.instrument()}"></span>
+                    <span data-cash-change th:text="|${entry.cashChange()} ${entry.currency()}|"></span>
+                    <span data-historical-rub th:text="${historical.get(entry.id()).total() == null ? #messages.msg('fx.no-stored-rate') :
+                          @rubles.display(historical.get(entry.id()).total()) + ' · ' + @fxDisplay.rate(historical.get(entry.id()).rate())}"></span>
+                    <span th:unless="${importedEntryIds.contains(entry.id())}">· <span th:text="#{ui.edit}">Редактировать</span></span>
+                </summary>
+                <a th:if="${importedEntryIds.contains(entry.id())}" href="#trade-import" th:text="#{ledger.import-title}"></a>
+                <th:block th:unless="${importedEntryIds.contains(entry.id())}">
+                    <form th:replace="~{investment-transaction-form :: editor(
+                           ${ledgerPath + '/' + entry.id()}, ${ledgerPath + '/instruments'},
+                           ${draftId == entry.id() ? draft : entry.fields()}, #{ui.save})}"></form>
+                </th:block>
+            </details>
+        </section>
+    </main>
+</div>
+<footer th:replace="~{footer :: site-footer}"></footer>
+</body>
+</html>

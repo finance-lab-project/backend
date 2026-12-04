@@ -1,0 +1,34 @@
+<!doctype html>
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="|#{profile.title} · Finance Lab|">Профиль · Finance Lab</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+    <link rel="stylesheet" th:href="@{/budget.css}">
+</head>
+<body>
+<header class="app-bar">
+    <span class="brand">Finance Lab</span>
+    <div th:replace="~{account-actions :: controls(true)}"></div>
+</header>
+<div class="layout">
+    <aside><nav th:replace="~{product-navigation :: sections('', @{/})}"></nav></aside>
+    <main id="profile">
+        <h1 th:text="#{profile.title}">Профиль</h1>
+        <section aria-labelledby="account-heading">
+            <h2 id="account-heading" th:text="#{profile.account}">Учётная запись</h2>
+            <dl>
+                <dt th:text="#{ui.username}">Имя пользователя</dt>
+                <dd id="profile-username" th:text="${username}"></dd>
+            </dl>
+        </section>
+        <section aria-labelledby="preferences-heading">
+            <h2 id="preferences-heading" th:text="#{profile.preferences}">Личные настройки</h2>
+            <form th:replace="~{language :: picker(@{/profile})}"></form>
+        </section>
+    </main>
+</div>
+<footer th:replace="~{footer :: site-footer}"></footer>
+</body>
+</html>

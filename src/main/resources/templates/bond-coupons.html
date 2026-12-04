@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{coupon.title}"></title>
+    <link rel="stylesheet" th:href="@{/budget.css}">
+</head>
+<body>
+<header class="app-bar">
+    <a class="brand" th:href="@{/}">Finance Lab</a>
+    <form th:replace="~{language :: picker(${ledgerPath + '/coupons'})}"></form>
+</header>
+<main>
+    <a th:href="@{${ledgerPath}}" th:text="${accountName}"></a>
+    <h1 th:text="#{coupon.title}"></h1>
+    <p th:text="|${accountName} · ${month}|"></p>
+    <p th:if="${payments.isEmpty()}" th:text="#{coupon.no-schedule}"></p>
+    <p th:unless="${payments.isEmpty()}" th:text="#{coupon.partial}"></p>
+    <section th:each="p : ${payments}">
+        <h2 th:text="|${p.instrument} · ${p.paymentDate}|"></h2>
+        <p th:text="|${p.perUnit} ${p.currency} · ${p.dayCount}|"></p>
+        <p th:text="|${#messages.msg('coupon.record-date')}: ${p.recordDate}|"></p>
+        <p data-eligible-units th:if="${p.settledUnits != null}" th:text="|${#messages.msg('coupon.units')}: ${p.settledUnits}|"></p>
+        <p data-expected th:text="${p.expected() == null ? #messages.msg('coupon.unknown') : #messages.msg('coupon.expected') + ': ' + p.expected() + ' ' + p.currency}"></p>
+    </section>
+    <h2 th:text="#{coupon.edit}"></h2>
+    <p th:text="#{coupon.help}"></p>
+    <p th:if="${invalid}" role="alert" th:text="#{coupon.invalid}"></p>
+    <form method="post" th:action="@{${ledgerPath + '/coupons'}}">
+        <label>ISIN <input required name="instrument" maxlength="12" th:value="${draft['instrument']}"></label>
+        <label><span th:text="#{coupon.payment-date}"></span><input required type="date" name="paymentDate" th:value="${draft['paymentDate']}"></label>
+        <label><span th:text="#{coupon.record-date}"></span><input required type="date" name="recordDate" th:value="${draft['recordDate']}"></label>
+        <label><span th:text="#{coupon.per-unit}"></span><input required inputmode="decimal" name="perUnit" th:value="${draft['perUnit']}"></label>
+        <label><span th:text="#{coupon.currency}"></span><input required name="currency" maxlength="3" th:value="${draft['currency']}"></label>
+        <label><span th:text="#{coupon.basis}"></span><input required name="dayCount" maxlength="80" th:value="${draft['dayCount']}"></label>
+        <label><input type="checkbox" name="confirmEntitlement" value="true" th:checked="${draft['confirmEntitlement'] == 'true'}"><span th:text="#{coupon.confirm-entitlement}"></span></label>
+        <button type="submit" th:text="#{coupon.save}"></button>
+    </form>
+</main>
+</body>
+</html>

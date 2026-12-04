@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>FIRE · Finance Lab</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+    <link rel="stylesheet" th:href="@{/budget.css}">
+    <script defer th:src="@{/vendor/decimal-light-2.5.1.min.js}"></script>
+    <script defer th:src="@{/fire-projection.js}"></script>
+    <script defer th:src="@{/money.js}"></script>
+</head>
+<body>
+<header class="app-bar">
+    <span class="brand">Finance Lab</span>
+    <form th:replace="~{language :: picker(@{/fire})}"></form>
+    <div th:replace="~{account-actions :: controls(false)}"></div>
+</header>
+<div class="layout">
+    <aside>
+        <nav th:replace="~{product-navigation :: sections('fire', @{/months/{p}(p=${observationMonth ?: period})})}"></nav>
+    </aside>
+    <main id="fire">
+        <h1>FIRE</h1>
+        <a th:href="@{/fire/allocation(date=${valuationDate})}" th:text="#{allocation.title}"></a>
+        <p th:if="${saved}" class="notice" role="status" th:text="#{ui.settings-saved}">Настройки сохранены.</p>
+        <div class="fire-progress">
+            <section aria-labelledby="capital-progress">
+                <h2 id="capital-progress" th:text="#{ui.capital-progress}">Прогресс по капиталу</h2>
+                <dl class="summary monthly-figures">
+                    <div><dt th:text="#{ui.valuation-month}">Месяц оценки</dt>
+                        <dd id="observation-month">
+                            <time th:if="${observationMonth != null}" th:attr="datetime=${observationMonth}"
+                                  th:text="${observationTitle}"></time>
+                            <span th:if="${observationMonth == null}" th:text="#{ui.no-data}">Нет данных</span>
+                        </dd></div>
+                    <div><dt th:text="#{fx.closing-date(${observationTitle == null ? @budgetPeriod.date(valuationDate) : observationTitle})}"></dt>
+                        <dd id="fire-capital" th:text="${capital == null ? #messages.msg('ui.incomplete-valuation') : @rubles.display(capital)}"></dd></div>
+                    <div><dt th:text="#{fx.market-date(${@budgetPeriod.date(valuationDate)})}"></dt>
+                        <dd id="fire-market-capital" th:text="${marketCapital == null ? #messages.msg('ui.incomplete-valuation') : @rubles.display(marketCapital)}"></dd></div>
+                    <div><dt th:text="#{ui.capital-target}">Цель по капиталу</dt>
+                        <dd id="capital-target" th:text="${capitalGoal == null ? #messages.msg('ui.no-target-set') : @rubles.display(capitalGoal)}"></dd></div>
+                    <div th:if="${percentage != null}"><dt th:text="#{ui.achieved}">Достигнуто</dt>
+                        <dd id="capital-percentage" th:text="|${percentage}%|"></dd></div>
+                    <div th:if="${remaining != null}"><dt th:text="#{ui.remaining-to-save}">Осталось накопить</dt>
+                        <dd id="capital-remaining" th:text="${@rubles.display(remaining)}"></dd></div>
+                </dl>
+                <a th:href="@{/exchange-rates(date=${valuationDate})}" th:text="#{fx.rates}">Курсы валют</a>
+                <p th:each="account : ${openingValuations}" class="hint">
+                    <span th:text="#{fire.opening-account(${account.name()})}"></span>
+                    <time th:datetime="${account.openingDate()}" th:text="${@budgetPeriod.date(account.openingDate())}"></time>
+                </p>
+                <p th:if="${emptySelection}" class="hint" id="fire-empty-selection" th:text="#{ui.select-accounts-to-calculate-capital}">Выберите счета для расчёта капитала.</p>
+                <p th:unless="${missingAccounts.isEmpty()}" class="hint" id="fire-missing-balances">
+                    <span th:text="${observationMonth == null ? #messages.msg('ui.no-records-for-these-accounts') :
+                                  #messages.msg('ui.missing-value-for-the-valuation')}"></span>
+                    <span th:text="${#strings.listJoin(missingAccounts, ', ')}"></span>.
+                </p>
+                <p th:if="${observationMonth != null and !missingAccounts.isEmpty()}">
+                    <a th:href="@{/investments/{p}(p=${observationMonth})}" th:text="#{ui.enter-data-for-the-valuation}">Заполнить данные за месяц оценки</a>
+                </p>
+            </section>
+            <section aria-labelledby="income-progress">
+                <h2 id="income-progress" th:text="#{ui.passive-income-progress}">Прогресс по пассивному доходу</h2>
+                <p id="income-range" th:if="${incomeFirst != null}">
+                    <time th:attr="datetime=${incomeFirst}" th:text="${incomeFirstTitle}"></time> —
+                    <time th:attr="datetime=${incomeLast}" th:text="${incomeLastTitle}"></time>
+                </p>
+                <dl class="summary monthly-figures">
+                    <div th:if="${incomeTotal != null or missingIncomeRate == true}"><dt th:text="#{ui.credited-income-from-saved-records}">Зачислено по сохранённым данным</dt>
+                        <dd id="income-total" th:text="${missingIncomeRate == true ? #messages.msg('fx.incomplete-stored-rate') : @rubles.display(incomeTotal)}"></dd></div>
+                    <div th:if="${incomeAverage != null}"><dt><span th:remove="tag" th:text="#{ui.monthly-average}">В среднем в месяц</span><br><span th:text="${incomeDuration}"></span></dt>
+                        <dd id="income-average" th:text="${@rubles.display(incomeAverage)}"></dd></div>
+                    <div><dt th:text="#{ui.monthly-income-target}">Цель по доходу в месяц</dt>
+                        <dd id="income-target" th:text="${incomeGoal == null ? #messages.msg('ui.no-target-set') : @rubles.display(incomeGoal)}"></dd></div>
+                    <div th:if="${incomePercentage != null}"><dt th:text="#{ui.achieved}">Достигнуто</dt>
+                        <dd id="income-percentage" th:text="|${incomePercentage}%|"></dd></div>
+                </dl>
+                <p th:if="${incomeAverage == null}" class="hint" id="income-empty" th:text="#{ui.no-completed-months-have-full}">Нет завершённых месяцев с полными данными по выбранным счетам.</p>
+                <div id="income-gaps" th:if="${incomeGaps != null and !incomeGaps.isEmpty()}">
+                    <p th:text="#{ui.the-period-is-incomplete-income}">Период неполный. Нет полных данных о доходе по счетам:</p>
+                    <ul>
+                        <li th:each="gap : ${incomeGaps}">
+                            <a th:href="@{/investments/{p}(p=${gap.month()})}" th:text="${gap.title()}"></a>
+                            <span th:text="|— ${#strings.listJoin(gap.accounts(), ', ')}|"></span>
+                        </li>
+                    </ul>
+                    <p th:if="${incomeAverage != null}" class="hint" th:text="#{ui.the-average-and-percentage-use}">Среднее и процент рассчитаны по месяцам с полными данными.</p>
+                </div>
+            </section>
+        </div>
+        <section aria-labelledby="scenario-title">
+            <h2 id="scenario-title" th:text="#{scenario.title}"></h2>
+            <p th:unless="${capital != null and capitalGoal != null and observationMonth != null}" th:text="#{scenario.missing}"></p>
+            <noscript th:if="${capital != null and capitalGoal != null and observationMonth != null}" th:text="#{scenario.script}"></noscript>
+            <form th:if="${capital != null and capitalGoal != null and observationMonth != null}" data-fire-scenario hidden
+                  th:attr="data-capital=${capital},data-goal=${capitalGoal},data-start=${observationMonth},data-unreachable=#{scenario.unreachable},data-beyond=#{scenario.beyond}">
+                <p th:text="#{scenario.basis(${observationTitle},${@rubles.display(capital)},${@rubles.display(capitalGoal)})}"></p>
+                <label class="setting-field"><span th:text="#{scenario.target}"></span><input type="month" name="target" required th:min="${observationMonth.plusMonths(1)}"></label>
+                <label class="setting-field"><span th:text="#{scenario.contribution}"></span><input type="number" name="contribution" min="0" step="0.01" required></label>
+                <label class="setting-field"><span th:text="#{scenario.nominal}"></span><input type="number" name="nominal" step="any" required></label>
+                <label class="setting-field"><span th:text="#{scenario.inflation}"></span><input type="number" name="inflation" step="any" required></label>
+                <button class="primary" type="submit" th:text="#{scenario.run}"></button>
+                <p hidden data-error role="alert" th:text="#{scenario.invalid}"></p>
+                <div hidden data-results aria-live="polite"><dl class="summary">
+                    <div><dt th:text="#{scenario.projected}"></dt><dd data-projected></dd></div>
+                    <div><dt th:text="#{scenario.required}"></dt><dd data-required></dd></div>
+                    <div><dt th:text="#{scenario.reached}"></dt><dd data-reached></dd></div>
+                </dl></div>
+            </form>
+        </section>
+        <section aria-labelledby="fire-goals">
+            <h2 id="fire-goals" th:text="#{ui.goals}">Цели</h2>
+            <form id="capital-goal-form" th:action="@{/fire/goals/capital}" method="post">
+                <label class="setting-field"><span th:remove="tag" th:text="#{ui.capital-target-225}">Цель по капиталу, ₽</span>
+                    <input data-money name="amount" type="text" inputmode="numeric" required
+                           th:value="${capitalDraft != null ? capitalDraft : (capitalGoal == null ? '' : @rubles.number(capitalGoal))}"
+                           th:attr="aria-invalid=${capitalError != null},aria-describedby=${capitalError != null ? 'capital-error' : null}">
+                </label>
+                <p id="capital-error" th:if="${capitalError}" th:text="${capitalError}" class="error" role="alert"></p>
+                <button type="submit" class="primary" th:text="#{ui.save-capital-target}">Сохранить цель по капиталу</button>
+            </form>
+            <form id="income-goal-form" th:action="@{/fire/goals/income}" method="post">
+                <label class="setting-field"><span th:remove="tag" th:text="#{ui.monthly-passive-income-target}">Цель по пассивному доходу в месяц, ₽</span>
+                    <input data-money name="amount" type="text" inputmode="numeric" required
+                           th:value="${incomeDraft != null ? incomeDraft : (incomeGoal == null ? '' : @rubles.number(incomeGoal))}"
+                           th:attr="aria-invalid=${incomeError != null},aria-describedby=${incomeError != null ? 'income-error' : null}">
+                </label>
+                <p id="income-error" th:if="${incomeError}" th:text="${incomeError}" class="error" role="alert"></p>
+                <button type="submit" class="primary" th:text="#{ui.save-income-target}">Сохранить цель по доходу</button>
+            </form>
+        </section>
+        <section aria-labelledby="fire-accounts">
+            <h2 id="fire-accounts" th:text="#{ui.accounts-included-in-fire}">Счета для расчёта FIRE</h2>
+            <p th:if="${accounts.isEmpty()}"><a th:href="@{/investments}" th:text="#{ui.add-an-investment-account}">Добавить инвестиционный счёт</a></p>
+            <form th:unless="${accounts.isEmpty()}" id="fire-accounts-form" th:action="@{/fire/accounts}" method="post">
+                <div th:each="account : ${accounts}">
+                    <label>
+                        <input type="checkbox" name="accountIds" th:value="${account.id()}" th:checked="${account.selected()}">
+                        <span th:text="${account.name()}"></span>
+                    </label>
+                    <th:block th:if="${account.selected()}">
+                        <dl th:replace="~{currency-values :: account(${accountValues.get(account.id())})}"></dl>
+                    </th:block>
+                </div>
+                <p th:if="${accountsError}" th:text="${accountsError}" class="error" role="alert"></p>
+                <button type="submit" class="primary" th:text="#{ui.save-account-selection}">Сохранить выбор счетов</button>
+            </form>
+        </section>
+    </main>
+</div>
+<footer th:replace="~{footer :: site-footer}"></footer>
+</body>
+</html>

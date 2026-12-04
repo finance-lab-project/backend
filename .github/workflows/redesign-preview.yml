@@ -1,0 +1,48 @@
+name: Redesign Budget preview
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full Finance Lab commit SHA to render
+        required: true
+        type: string
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/redesign-preview.yml'
+      - 'ops/ci/redesign-preview/**'
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      # A harness PR exercises its base revision, independently of harness edits.
+      PREVIEW_REVISION: ${{ inputs.revision || github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Build and capture the synthetic March demo
+        run: bash ops/ci/redesign-preview/run.sh "$PREVIEW_REVISION" "$RUNNER_TEMP/budget-preview"
+      - name: Save the verified preview
+        id: preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: budget-preview-${{ env.PREVIEW_REVISION }}
+          path: ${{ runner.temp }}/budget-preview/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Link the evidence for the Designer
+        env:
+          PREVIEW_URL: ${{ steps.preview.outputs.artifact-url }}
+        run: echo "March Budget · \`$PREVIEW_REVISION\` · [Download desktop, phone and offline preview]($PREVIEW_URL)" >> "$GITHUB_STEP_SUMMARY"
