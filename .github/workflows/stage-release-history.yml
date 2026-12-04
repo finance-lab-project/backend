@@ -1,0 +1,33 @@
+name: Stage the Finance Lab release history
+on:
+  push:
+    branches: [migration/import-release-history]
+permissions:
+  contents: write
+jobs:
+  import:
+    if: github.repository == 'finance-lab-project/backend' && github.ref == 'refs/heads/migration/import-release-history'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - name: Fetch and verify the public release commits
+        shell: bash
+        run: |
+          set -euo pipefail
+          git init --bare "$RUNNER_TEMP/finance-history.git"
+          cd "$RUNNER_TEMP/finance-history.git"
+          git fetch --no-tags https://github.com/finance-lab-project/finance-lab.git e06fc91da968bedb02d11a0ac1b9193c89998a7e dd63b4fbc8822699e44e30607fc03dd13eb09350 86b559990c5669199af174e16dcbf485e6b60d7b
+          test "$(git rev-parse e06fc91da968bedb02d11a0ac1b9193c89998a7e^{tree})" = 952d884dcc267bcde143bde91be408e5d751a98e
+          test "$(git rev-parse dd63b4fbc8822699e44e30607fc03dd13eb09350^{tree})" = "$(git rev-parse 86b559990c5669199af174e16dcbf485e6b60d7b^{tree})"
+          git merge-base --is-ancestor 86b559990c5669199af174e16dcbf485e6b60d7b e06fc91da968bedb02d11a0ac1b9193c89998a7e
+      - name: Publish only the pinned source branches in backend
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd "$RUNNER_TEMP/finance-history.git"
+          gh auth setup-git
+          git push --atomic https://github.com/finance-lab-project/backend.git \
+            e06fc91da968bedb02d11a0ac1b9193c89998a7e:refs/heads/migration/legacy-main \
+            dd63b4fbc8822699e44e30607fc03dd13eb09350:refs/heads/release-candidates/v0.5.0-source
