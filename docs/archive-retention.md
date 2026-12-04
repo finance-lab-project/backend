@@ -1,5 +1,7 @@
 # Archive retention review
 
+**December 4 disposition.** The owner moved the legacy repositories into private personal archives. The inventory below records the November 29 review. Historical GitHub links may require owner access. The [repository decision](repository-boundaries.md) identifies the active development and release paths.
+
 On 29 November 2026, all five public archives contained commits outside the active repository’s main history at `a2d0c2f`. Keep the three repositories needed to reconstruct the former application. Preserve the two planning repositories until their open issues and inbound links have a maintained home. This review authorizes no cleanup.
 
 | Public archive | Commits outside active main | Branches | Issues (open / total) | GitHub releases / Git tags | Decision and supporting evidence |
