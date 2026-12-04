@@ -20,14 +20,26 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     env:
-      # A harness PR exercises its base revision, independently of harness edits.
-      PREVIEW_REVISION: ${{ inputs.revision || github.event.pull_request.base.sha }}
+      REQUESTED_REVISION: ${{ inputs.revision }}
+      BASE_REVISION: ${{ github.event.pull_request.base.sha }}
     steps:
       - uses: actions/checkout@v7
         with:
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
           persist-credentials: false
           fetch-depth: 0
+      - name: Select the application revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          revision="${REQUESTED_REVISION:-$BASE_REVISION}"
+          if [[ -z "$REQUESTED_REVISION" ]] && ! git cat-file -e "$BASE_REVISION:pom.xml"; then
+            # The first import brings the application into a README-only repository.
+            revision="$(git rev-parse HEAD)"
+          fi
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "$revision:pom.xml"
+          echo "PREVIEW_REVISION=$revision" >> "$GITHUB_ENV"
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
