@@ -118,11 +118,15 @@ def choose(read):
     return None, "No eligible sprint handoff."
 
 
+def in_sprint_window():
+    return START <= datetime.now(timezone.utc) < END
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--claim", action="store_true")
     args = parser.parse_args()
-    if args.claim and not START <= datetime.now(timezone.utc) < END:
+    if args.claim and not in_sprint_window():
         print("Outside the Moscow sprint window.")
         return
     selected, reason = choose(api)
@@ -130,6 +134,9 @@ def main():
     if selected and args.claim:
         number, url = selected
         marker = f"<!-- finance-lab:split-claim:v1 legacy={number} issue={url} -->"
+        if not in_sprint_window():
+            print("Sprint window closed during selection. Skipping claim.")
+            return
         comment = api(LEDGER, body=marker + "\nGitHub Actions selected " + url + " for the hosted Codex worker.")
         if comment["body"].splitlines()[0] != marker or comment["user"]["login"] != "github-actions[bot]":
             raise ValueError("GitHub did not confirm the intended claim")

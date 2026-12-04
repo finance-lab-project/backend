@@ -1,7 +1,9 @@
 import copy
 import unittest
+from datetime import timedelta
+from unittest.mock import patch
 
-from split_sprint import CLAIMED, LEDGER, ORG, READY, REVIEWED, TRACKS, choose
+from split_sprint import CLAIMED, END, LEDGER, ORG, READY, REVIEWED, TRACKS, choose, main
 
 
 class Fixture:
@@ -61,6 +63,15 @@ class SelectionTest(unittest.TestCase):
     def test_original_selector_must_be_off(self):
         self.fixture.legacy = "active"
         self.assertIsNone(self.selection())
+
+    def test_sprint_closes_while_choosing(self):
+        with (patch("sys.argv", ["split_sprint.py", "--claim"]),
+              patch("split_sprint.datetime") as clock,
+              patch("split_sprint.api", side_effect=self.fixture.read) as api):
+            clock.now.side_effect = [END - timedelta(seconds=1), END]
+            main()
+        self.assertTrue(api.called)
+        self.assertFalse(any("body" in call.kwargs for call in api.call_args_list))
 
     def test_unrelated_destination_rejected(self):
         self.fixture.issues[235]["html_url"] = "https://github.com/other/frontend/issues/235"
