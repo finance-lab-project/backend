@@ -24,4 +24,10 @@ Use the hosted agent's native identity when available. When Codex writes changes
 
 ## Integration and review
 
-Use one issue and implementation PR at a time. Preserve required checks and repository review policy. For a merged PR inspect its exact merged diff using a different agent from its implementer. Record findings with file locations, evidence and a corrective issue when needed. Record the review against the merge SHA to deduplicate retries. Deployment remains under the release process.
+For sprint #243, GitHub Actions claims one ready handoff for Codex with `codex:claimed`. The hosted worker resumes that issue on one branch and opens one PR. Preserve the pickup switch, approved handoff, dependency order and sprint dates.
+
+Review the PR before merging. Copilot code review reviews Codex implementations. Codex reviews Copilot implementations. Verify the implementer from the handoff and commits and the reviewer from the submitted review. Record the reviewed head SHA, findings, verdict and evidence on the PR. Resolve findings and obtain a fresh review after a push. A review request, a generic comment, an unresolved thread or a passing build alone cannot establish acceptance.
+
+For eligible sprint PRs into protected `main`, the merge worker checks the current head, independent verdict, required GitHub Actions `verify` result and handoff evidence, then calls the normal merge API with the expected head SHA. A stale head returns to review. GitHub's human-review and merge requirement applies to drafts opened by its hosted Copilot coding agent. Use Codex implementation and Copilot review for unattended delivery. Keep the original PR and record a blocker if GitHub requires a person.
+
+After merge, verify the first-parent patch against the reviewed change and check the merged revision. Record the merge SHA and release the accepted handoff once in #243. Deployment remains under the release process.

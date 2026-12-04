@@ -1,4 +1,4 @@
-name: Pick up a ready Copilot sprint issue
+name: Claim one ready sprint issue for Codex
 
 on:
   schedule:
@@ -10,6 +10,8 @@ on:
 
 permissions:
   contents: read
+  issues: write
+  pull-requests: read
 
 concurrency:
   group: finance-lab-copilot-pickup
@@ -21,10 +23,10 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 5
     steps:
-      - name: Select and assign one approved issue
+      - name: Claim one approved handoff for the hosted Codex worker
         shell: bash
         env:
-          GH_TOKEN: ${{ secrets.COPILOT_ASSIGNMENT_TOKEN }}
+          GH_TOKEN: ${{ github.token }}
           REPO: ${{ github.repository }}
         run: |
           set -euo pipefail
@@ -32,12 +34,17 @@ jobs:
           if (( now < $(date -u -d '2026-12-05 03:00' +%s) || now >= $(date -u -d '2026-12-12 21:00' +%s) )); then
             exit 0
           fi
-          : "${GH_TOKEN:?Configure the repository-scoped Copilot assignment secret}"
           api="repos/$REPO"
+          # A claim remains active even if its ready label is withdrawn.
+          claims=$(gh api --paginate "$api/issues?labels=codex%3Aclaimed&state=all&per_page=100" --slurp)
+          if jq -e 'any(.[][]; has("pull_request") == false and all(.labels[]; .name != "copilot:reviewed"))' <<<"$claims" >/dev/null; then
+            echo "An existing Codex claim is waiting for completion or review."
+            exit 0
+          fi
           # Ready marks a verified issue handoff. Keep it until independent review
           # of its merge is recorded, then remove it or add copilot:reviewed.
           queue=$(gh api --paginate "$api/issues?labels=copilot%3Aready&state=all&per_page=100" --slurp | jq 'add | map(select(has("pull_request") | not))')
-          if jq -e 'any(.[]; (.state == "closed" or (.assignees | length > 0)) and all(.labels[]; .name != "copilot:reviewed"))' <<<"$queue" >/dev/null; then
+          if jq -e 'any(.[]; (.state == "closed" or (.assignees | length > 0) or any(.labels[]; .name == "codex:claimed")) and all(.labels[]; .name != "copilot:reviewed"))' <<<"$queue" >/dev/null; then
             echo "A queued issue still has an owner or awaits its independent review."
             exit 0
           fi
@@ -58,9 +65,12 @@ jobs:
             if ! jq -e '.state == "open" and (.assignees | length == 0) and any(.labels[]; .name == "copilot:ready") and all(.labels[]; (.name | ascii_downcase | contains("blocked") | not) and .name != "copilot:reviewed")' <<<"$issue" >/dev/null; then
               exit 0
             fi
-            gh api --method POST "$api/issues/$number/assignees" -f 'assignees[]=copilot-swe-agent[bot]' |
-              jq -e 'any(.assignees[]; .login == "copilot-swe-agent[bot]" or .login == "Copilot")'
-            echo "Assigned #$number to Copilot."
+            if ! gh label list --repo "$REPO" --search 'codex:claimed' --limit 100 --json name --jq '.[].name' | grep -Fxq 'codex:claimed'; then
+              gh label create 'codex:claimed' --repo "$REPO" --color '5319E7' --description 'Current sprint handoff owned by the hosted Codex worker'
+            fi
+            gh api --method POST "$api/issues/$number/labels" -f 'labels[]=codex:claimed' |
+              jq -e 'any(.[]; .name == "codex:claimed")'
+            echo "Claimed #$number for Codex."
             exit 0
           done
           echo "No eligible sprint issue."
