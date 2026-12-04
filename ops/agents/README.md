@@ -1,5 +1,7 @@
 # Finance Lab sprint worker
 
+For live status, see the [cutover record for the current development queue](https://github.com/finance-lab-project/finance-lab/issues/245) and the [December 5 release record](https://github.com/finance-lab-project/finance-lab/issues/118) for release operations.
+
 Choose the GitHub issue form for the executor that can perform the acceptance check.
 
 | Issue form | Responsible executor | Scope |
