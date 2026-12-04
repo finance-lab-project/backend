@@ -1,0 +1,140 @@
+"""Select one transferred December sprint issue using repository-local writes only."""
+import argparse
+import json
+import re
+import subprocess
+from datetime import datetime, timezone
+
+ORG = "finance-lab-project"
+LEGACY = "finance-lab"
+LEDGER = "repos/finance-lab-project/backend/issues/5/comments"
+TRACKS = (
+    (235, "frontend"), (241, "frontend"), (246, "backend"), (208, "frontend"),
+    (209, "frontend"), (210, "frontend"), (242, "frontend"), (238, "docs"),
+    (239, "observability"), (247, "docs"), (244, "observability"),
+    (212, "frontend"), (217, "frontend"), (227, "frontend"),
+)
+START = datetime(2026, 12, 5, 3, tzinfo=timezone.utc)
+END = datetime(2026, 12, 12, 21, tzinfo=timezone.utc)
+CLAIM = re.compile(r"<!-- finance-lab:split-claim:v1 legacy=(\d+) issue=(https://github\.com/[\w./-]+) -->")
+READY, CLAIMED, REVIEWED = "copilot:ready", "codex:claimed", "copilot:reviewed"
+
+
+def api(path, *, paginate=False, body=None):
+    command = ["gh", "api"]
+    if paginate:
+        command.extend(["--paginate", "--slurp"])
+    if body is not None:
+        command.extend(["--method", "POST", "-f", "body=" + body])
+    value = json.loads(subprocess.check_output([*command, path], text=True))
+    return [item for page in value for item in page] if paginate else value
+
+
+def labels(issue):
+    return {entry["name"] for entry in issue["labels"]}
+
+
+def offered(issue):
+    names = labels(issue)
+    return (issue["state"] == "open" and not issue["assignees"] and READY in names
+            and not names.intersection({CLAIMED, REVIEWED})
+            and not any("blocked" in name.lower() for name in names))
+
+
+def transferred(number, repo, read):
+    issue = read(f"repos/{ORG}/{LEGACY}/issues/{number}")
+    if "url" in issue and issue.get("message") == "Moved Permanently":
+        prefix = f"https://api.github.com/repos/{ORG}/{repo}/issues/"
+        if not issue["url"].startswith(prefix) or not issue["url"][len(prefix):].isdigit():
+            raise ValueError(f"Unexpected transfer for legacy #{number}")
+        issue = read(issue["url"].removeprefix("https://api.github.com/"))
+    # gh may already have followed an official permanent redirect.
+    if issue["html_url"] != f"https://github.com/{ORG}/{repo}/issues/{issue['number']}":
+        raise ValueError(f"Transfer of legacy #{number} to {repo} is unverified")
+    if "pull_request" in issue:
+        raise ValueError(f"Expected an issue for legacy #{number}")
+    return issue
+
+
+def outstanding_ledger(comments, issues):
+    for comment in comments:
+        author = comment["user"]
+        if author["login"] != "github-actions[bot]" or author["type"] != "Bot":
+            continue
+        match = CLAIM.match(comment["body"])
+        if not match:
+            continue
+        issue = issues[int(match[1])]
+        if issue["html_url"] != match[2]:
+            raise ValueError("An existing claim refers to a different issue")
+        if REVIEWED not in labels(issue):
+            return True
+    return False
+
+
+def choose(read):
+    old = read(f"repos/{ORG}/{LEGACY}")
+    if not old["archived"]:
+        status = read(f"repos/{ORG}/{LEGACY}/actions/workflows/copilot-sprint-pickup.yml")
+        if status["state"] != "disabled_manually":
+            return None, "Original GitHub Actions selector is still active."
+    issues = {n: transferred(n, repo, read) for n, repo in TRACKS}
+    if outstanding_ledger(read(LEDGER + "?per_page=100", paginate=True), issues):
+        return None, "A selected handoff is waiting for its accepted receipt."
+    for repo in [LEGACY, *sorted({r for _, r in TRACKS})]:
+        for label in (CLAIMED, READY):
+            entries = read(f"repos/{ORG}/{repo}/issues?state=all&labels={label.replace(':', '%3A')}&per_page=100", paginate=True)
+            for item in entries:
+                if "pull_request" in item or REVIEWED in labels(item):
+                    continue
+                if CLAIMED in labels(item) or (label == READY and (item["state"] == "closed" or item["assignees"])):
+                    return None, f"Existing claim or owned handoff at {item['html_url']}."
+    for number, repo in TRACKS:
+        issue = issues[number]
+        if not offered(issue):
+            continue
+        if number == 241:
+            preflight = transferred(237, "backend", read)
+            if REVIEWED not in labels(issues[235]):
+                continue
+            if (preflight["state"], preflight.get("state_reason")) != ("closed", "completed"):
+                evidence = read(f"repos/{ORG}/backend/issues/{preflight['number']}/comments?per_page=100", paginate=True)
+                if not any(entry["user"]["login"] == "anton415" and
+                           entry["body"].startswith("<!-- finance-lab:preflight:241:accepted -->") and
+                           re.search(r"https://github\.com/finance-lab-project/(frontend|backend)/actions/runs/\d+", entry["body"])
+                           for entry in evidence):
+                    continue
+        path = f"repos/{ORG}/{repo}/issues/{issue['number']}"
+        events = read(path + "/timeline?per_page=100", paginate=True)
+        if any(link.get("pull_request") and link.get("state") == "open"
+               for event in events for link in [(event.get("source") or {}).get("issue") or {}]):
+            continue
+        deps = read(path + "/dependencies/blocked_by?per_page=100", paginate=True)
+        if any(dep["state"] == "open" for dep in deps):
+            continue
+        if not offered(read(path)):
+            return None, "Readiness changed during selection."
+        return (number, issue["html_url"]), "Eligible transferred handoff."
+    return None, "No eligible sprint handoff."
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("--claim", action="store_true")
+    args = parser.parse_args()
+    if args.claim and not START <= datetime.now(timezone.utc) < END:
+        print("Outside the Moscow sprint window.")
+        return
+    selected, reason = choose(api)
+    print(reason)
+    if selected and args.claim:
+        number, url = selected
+        marker = f"<!-- finance-lab:split-claim:v1 legacy={number} issue={url} -->"
+        comment = api(LEDGER, body=marker + "\nGitHub Actions selected " + url + " for the hosted Codex worker.")
+        if comment["body"].splitlines()[0] != marker or comment["user"]["login"] != "github-actions[bot]":
+            raise ValueError("GitHub did not confirm the intended claim")
+        print(comment["html_url"])
+
+
+if __name__ == "__main__":
+    main()

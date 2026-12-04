@@ -1,0 +1,68 @@
+name: Split repository sprint selector
+on:
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/split-sprint-claim.yml'
+      - 'ops/agents/*split_sprint.py'
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/split-sprint-claim.yml'
+      - 'ops/agents/*split_sprint.py'
+  schedule:
+    - cron: '0 3 5 12 *'
+    - cron: '17 * 5-12 12 *'
+  workflow_dispatch:
+    inputs:
+      probe:
+        description: Read-only migration probe
+        type: boolean
+        default: true
+permissions:
+  contents: read
+jobs:
+  test-selector:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - run: python3 -m unittest discover -s ops/agents -p 'test_split_sprint.py' -v
+  probe:
+    if: github.repository == 'finance-lab-project/backend' && github.ref == 'refs/heads/main' && github.event_name == 'workflow_dispatch' && inputs.probe
+    runs-on: ubuntu-latest
+    needs: test-selector
+    permissions:
+      contents: read
+      actions: read
+      issues: read
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 ops/agents/split_sprint.py
+        env:
+          GH_TOKEN: ${{ github.token }}
+  pickup:
+    if: github.repository == 'finance-lab-project/backend' && github.ref == 'refs/heads/main' && vars.COPILOT_SPRINT_ENABLED == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.probe))
+    needs: test-selector
+    concurrency:
+      group: split-sprint-claim
+      cancel-in-progress: false
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      actions: read
+      issues: write
+      pull-requests: read
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - run: python3 ops/agents/split_sprint.py --claim
+        env:
+          GH_TOKEN: ${{ github.token }}
