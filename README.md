@@ -64,6 +64,6 @@ The [private pilot runbook](docs/private-pilot.md) covers owner sign-in, the per
 
 [November 2026 phone, browser and persistence checks](docs/budget-pilot-guide.md#issue-9-verification--14-november-2026)
 
-## Earlier implementation
+## Development layout
 
-The [archived application](https://github.com/finance-lab-project/app) preserves the earlier Java/Vaadin and PostgreSQL implementation.
+The [repository decision](docs/repository-boundaries.md) describes where the first React and Budget API changes belong and how they will move into dedicated repositories.
