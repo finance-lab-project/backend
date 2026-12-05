@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /$
+Allow: /demo$
+Allow: /guide$
+Allow: /project$
+Allow: /login$
+Allow: /privacy$
+Allow: /budget.css$
+Allow: /favicon.svg$
+Disallow: /

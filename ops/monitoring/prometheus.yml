@@ -1,0 +1,18 @@
+global:
+  scrape_interval: 30s
+  scrape_timeout: 5s
+scrape_configs:
+  - job_name: pilot-http
+    static_configs:
+      - targets: ['127.0.0.1:2019']
+    metric_relabel_configs:
+      - source_labels: [__name__, server, handler]
+        regex: 'caddy_http_(request_duration_seconds_(bucket|count|sum)|request_errors_total);pilot;subroute'
+        action: keep
+  - job_name: pilot-host
+    static_configs:
+      - targets: ['127.0.0.1:9100']
+    metric_relabel_configs:
+      - source_labels: [__name__]
+        regex: 'node_cpu_seconds_total|node_memory_(MemAvailable|MemTotal)_bytes|node_filesystem_(avail|size)_bytes|pilot_(backup_success|backup_finished_seconds|agent_heartbeat_seconds)'
+        action: keep

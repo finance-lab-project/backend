@@ -1,0 +1,5 @@
+<div th:fragment="result(message)" xmlns:th="http://www.thymeleaf.org">
+    <p role="status" class="notice" th:text="${message}"></p>
+    <p th:text="#{account.code-instructions}"></p>
+    <p><code id="recovery-code" th:text="${recoveryCode}"></code></p>
+</div>

@@ -1,0 +1,60 @@
+name: Redesign Budget preview
+on:
+  workflow_dispatch:
+    inputs:
+      revision:
+        description: Full Finance Lab commit SHA to render
+        required: true
+        type: string
+  pull_request:
+    branches: [main]
+    paths:
+      - '.github/workflows/redesign-preview.yml'
+      - 'ops/ci/redesign-preview/**'
+
+permissions:
+  contents: read
+
+jobs:
+  capture:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    env:
+      REQUESTED_REVISION: ${{ inputs.revision }}
+      BASE_REVISION: ${{ github.event.pull_request.base.sha }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+          persist-credentials: false
+          fetch-depth: 0
+      - name: Select the application revision
+        shell: bash
+        run: |
+          set -euo pipefail
+          revision="${REQUESTED_REVISION:-$BASE_REVISION}"
+          if [[ -z "$REQUESTED_REVISION" ]] && ! git cat-file -e "$BASE_REVISION:pom.xml"; then
+            # The first import brings the application into a README-only repository.
+            revision="$(git rev-parse HEAD)"
+          fi
+          [[ "$revision" =~ ^[0-9a-f]{40}$ ]]
+          git cat-file -e "$revision:pom.xml"
+          echo "PREVIEW_REVISION=$revision" >> "$GITHUB_ENV"
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Build and capture the synthetic March demo
+        run: bash ops/ci/redesign-preview/run.sh "$PREVIEW_REVISION" "$RUNNER_TEMP/budget-preview"
+      - name: Save the verified preview
+        id: preview
+        uses: actions/upload-artifact@v4
+        with:
+          name: budget-preview-${{ env.PREVIEW_REVISION }}
+          path: ${{ runner.temp }}/budget-preview/
+          if-no-files-found: error
+          retention-days: 30
+      - name: Link the evidence for the Designer
+        env:
+          PREVIEW_URL: ${{ steps.preview.outputs.artifact-url }}
+        run: echo "March Budget · \`$PREVIEW_REVISION\` · [Download desktop, phone and offline preview]($PREVIEW_URL)" >> "$GITHUB_STEP_SUMMARY"

@@ -1,0 +1,35 @@
+<!doctype html>
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{account.recover-title}">Восстановление доступа · Finance Lab</title>
+    <link rel="stylesheet" th:href="@{/budget.css}">
+</head>
+<body>
+<header class="app-bar"><span class="brand">Finance Lab</span></header>
+<main class="login">
+    <h1 th:text="#{account.recover-heading}">Восстановить доступ</h1>
+    <th:block th:if="${recoveryCode != null}">
+        <div th:replace="~{recovery-code :: result(#{account.recovered})}"></div>
+    </th:block>
+    <th:block th:unless="${recoveryCode != null}">
+        <p th:text="#{account.recover-instructions}">Введите сохранённый код восстановления и задайте новый пароль.</p>
+        <p th:text="#{account.operator-help}">Если доступ к учётной записи настраивал оператор пилота, обратитесь к нему.</p>
+        <p th:if="${accountError}" th:text="${accountError}" role="alert" class="notice error"></p>
+        <form th:action="@{/recover}" method="post">
+            <label for="code" th:text="#{account.recovery-code}">Код восстановления</label>
+            <input id="code" name="code" type="password" required autocomplete="off">
+            <label for="password" th:text="#{account.new-password}">Новый пароль</label>
+            <input id="password" name="password" type="password" required minlength="12" maxlength="72"
+                   autocomplete="new-password" aria-describedby="password-help">
+            <small id="password-help" th:text="#{account.password-help}">От 12 символов, не более 72 байт.</small>
+            <button type="submit" class="primary" th:text="#{account.change-password}">Изменить пароль</button>
+        </form>
+        <form th:replace="~{language :: picker(@{/recover})}"></form>
+    </th:block>
+    <p><a th:href="@{/login}" th:text="#{ui.sign-in}">Войти</a></p>
+</main>
+<footer th:replace="~{footer :: site-footer}"></footer>
+</body>
+</html>
