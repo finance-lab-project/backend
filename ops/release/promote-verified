@@ -1,0 +1,143 @@
+#!/usr/bin/python3
+"""Promote behind the pilot's private write fence. Run only from pilot-command."""
+import hashlib
+import json
+import os
+from pathlib import Path
+import shutil
+import subprocess
+import sys
+import tempfile
+
+STATE = Path("/var/lib/finance-budget-release")
+CURRENT = Path("/opt/finance-budget/current.jar")
+RELEASES = CURRENT.parent / "releases"
+DB = Path("/var/lib/finance-budget/budget.sqlite")
+TOOLS = Path("/usr/local/libexec/finance-budget")
+SITE = Path("/etc/finance-budget/release-site")
+SERVICE = "finance-budget.service"
+
+
+def digest(file):
+    with file.open("rb") as stream:
+        return hashlib.file_digest(stream, "sha256").hexdigest()
+
+
+def run(*args):
+    subprocess.run(args, check=True, stdin=subprocess.DEVNULL)
+
+
+def link_jar(to):
+    with tempfile.TemporaryDirectory(dir=CURRENT.parent) as td:
+        link = Path(td) / "current.jar"
+        link.symlink_to(to)
+        os.replace(link, CURRENT)
+
+
+def service_db():
+    pid = int(subprocess.check_output(["systemctl", "show", "-p", "MainPID", "--value", SERVICE]))
+    if pid <= 0:
+        raise ValueError("Pilot is not active")
+    fields = Path(f"/proc/{pid}/environ").read_bytes().split(b"\0")
+    if b"BUDGET_DB=" + os.fsencode(DB) not in fields:
+        raise ValueError("Active pilot database does not match the release target")
+
+
+def main():
+    attempt, tag, commit, jar_digest, previous_digest, verified_digest, incoming, receipt = sys.argv[1:]
+    os.umask(0o077)
+    old = CURRENT.resolve(strict=True)
+    target = RELEASES / ("finance-lab-" + tag[1:] + ".jar")
+    service_db()
+    outstanding = STATE / "promotion-in-progress"
+    if outstanding.exists():
+        raise ValueError("Unreconciled private transaction")
+    accepted = STATE / (tag + "-accepted.json")
+    identity = {"tag": tag, "commit": commit, "jar_sha256": jar_digest}
+    if accepted.exists():
+        if json.loads(accepted.read_text()) != identity or digest(old) != jar_digest:
+            raise ValueError("Previously accepted release identity changed")
+        run(SITE, "accept", tag, commit)
+        return
+    if digest(old) != previous_digest or digest(Path(incoming)) != jar_digest:
+        raise ValueError("Production baseline or incoming JAR differs from reviewed manifest")
+    if not CURRENT.is_symlink() or not os.access(SITE, os.X_OK):
+        raise ValueError("Missing production symlink, ingress fence or acceptance adapter")
+    # Check private prerequisites before closing ingress or stopping anything.
+    if STATE.stat().st_dev != DB.parent.stat().st_dev:
+        raise ValueError("Private rollback directory must be on the database filesystem")
+    run(SITE, "preflight", tag, commit)
+    if not target.exists():
+        with tempfile.TemporaryDirectory(dir=RELEASES) as td:
+            staged = Path(td) / "candidate.jar"
+            shutil.copyfile(incoming, staged)
+            staged.chmod(0o644)
+            os.link(staged, target)
+    if digest(target) != jar_digest:
+        raise ValueError("Versioned release path conflicts with candidate")
+
+    tx = STATE / ("tx-" + attempt)
+    tx.mkdir()
+    snapshot = tx / "before.sqlite"
+    outstanding.write_text(str(tx))
+    run(SITE, "fence", tag, commit)
+    run(SITE, "check-fence", tag, commit)
+    run("systemctl", "stop", SERVICE)
+    touched = False
+    try:
+        run("python3", TOOLS / "budget-snapshot.py", "create", DB, snapshot)
+        if digest(snapshot) != verified_digest:
+            raise ValueError("Writes occurred after the verified backup")
+        run("python3", TOOLS / "budget-snapshot.py", "check", snapshot,
+            "--reference", "/etc/finance-budget/backup-reference.json")
+        # Keep the untouched original database set. Start the candidate on a copy
+        # in the original location. All writers must be fenced until acceptance.
+        stat = DB.stat()
+        for file in (DB, Path(str(DB) + "-wal"), Path(str(DB) + "-shm"), Path(str(DB) + "-journal")):
+            if file.exists():
+                os.rename(file, tx / file.name)
+                touched = True
+        (tx / "copies-installed").touch()
+        shutil.copyfile(snapshot, DB)
+        os.chown(DB, stat.st_uid, stat.st_gid)
+        DB.chmod(stat.st_mode & 0o777)
+        link_jar(target)
+        run("systemctl", "start", SERVICE)
+        run(SITE, "accept", tag, commit)
+        service_db()
+        run(SITE, "check-fence", tag, commit)
+    except BaseException:
+        if touched:
+            run("systemctl", "stop", SERVICE)
+            # A partially moved source set requires operator reconciliation.
+            # Keep the fence and every version when the state is ambiguous.
+            if not (tx / DB.name).is_file():
+                raise
+            quarantine = tx / "candidate"
+            quarantine.mkdir()
+            for suffix in ("", "-wal", "-shm", "-journal"):
+                file = Path(str(DB) + suffix)
+                original = tx / file.name
+                if file.exists() and original.exists():
+                    os.rename(file, quarantine / file.name)
+                elif file.exists() and (tx / "copies-installed").exists():
+                    os.rename(file, quarantine / file.name)
+                if original.exists():
+                    os.rename(original, file)
+            link_jar(old)
+        run("systemctl", "start", SERVICE)
+        run(SITE, "accept-baseline", previous_digest)
+        run(SITE, "open", tag, commit)
+        outstanding.unlink()
+        raise
+    # Keep the lock marker until open and its outcome are known. After opening
+    # ingress any recovery must preserve writes accepted by the new version.
+    run(SITE, "open", tag, commit)
+    run(SITE, "check-open", tag, commit)
+    with accepted.open("x") as out:
+        json.dump(identity, out)
+    outstanding.unlink()
+
+
+if __name__ == "__main__":
+    main()

@@ -1,0 +1,23 @@
+name: Test production release gates
+on:
+  pull_request:
+    branches: [main, migration/backend-bootstrap]
+    paths:
+      - '.github/workflows/*release*.yml'
+      - 'ops/release/**'
+      - 'ops/budget-snapshot.py'
+permissions:
+  contents: read
+jobs:
+  release-gates:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Install disposable recovery tools
+        run: sudo apt-get update -qq && sudo apt-get install -y age
+      - name: Verify backup, restore, deployment and publication gates
+        run: python3 -m unittest discover -s ops/release -v

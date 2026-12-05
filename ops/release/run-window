@@ -1,0 +1,39 @@
+#!/usr/bin/env bash
+# Run only on an ephemeral host for the protected production environment.
+set -euo pipefail
+umask 077
+here=$(cd -- "$(dirname -- "$0")" && pwd)
+work=$(mktemp -d "$RUNNER_TEMP/finance-window.XXXXXXXX")
+trap 'rm -rf -- "$work"' EXIT
+attempt="$GITHUB_RUN_ID-$GITHUB_RUN_ATTEMPT"
+printf '%s\n' "${PILOT_KEY:?}" > "$work/key"
+printf '%s\n' "${PILOT_KNOWN_HOSTS:?}" > "$work/hosts"
+[[ ${PILOT_SSH_DEST:?} =~ ^[a-zA-Z0-9_][a-zA-Z0-9_-]*@[a-zA-Z0-9][a-zA-Z0-9.-]*$ ]]
+remote=(ssh -T -F /dev/null -o BatchMode=yes -o StrictHostKeyChecking=yes
+        -o UserKnownHostsFile="$work/hosts" -o IdentitiesOnly=yes -o ConnectTimeout=15
+        -o LogLevel=ERROR -i "$work/key" "$PILOT_SSH_DEST")
+# Production identifiers and diagnostic details stay off public Actions logs.
+fail() { echo "::error::$1"; exit 1; }
+"${remote[@]}" backup "$attempt" >"$work/receipt" 2>"$work/private.log" || fail "Production backup did not issue a verified receipt."
+snapshot=$(python3 "$here/recover.py" "$work/receipt" 2>"$work/private.log") || fail "Isolated restore failed checksum, decryption, database, or protected-reference checks."
+[[ $snapshot =~ ^[a-f0-9]{64}$ ]] || fail "Missing restored snapshot identity."
+echo 'Production backup and isolated restore passed.'
+python3 "$here/window.py" select "$work/candidate"
+if ! jq -e '. != null and .draft' "$work/candidate" >/dev/null; then
+    echo 'Backup-only window. No unpublished candidate selected.'
+    exit 0
+fi
+python3 "$here/window.py" fetch "$work/candidate" "$work/candidate.jar"
+tag=$(jq -er .tag "$work/candidate")
+sha=$(jq -er .commit "$work/candidate")
+digest=$(jq -er .jar_sha256 "$work/candidate")
+baseline=$(jq -er .previous_jar_sha256 "$work/candidate")
+deployed=$("${remote[@]}" deploy "$attempt" "$tag" "$sha" "$digest" "$baseline" "$snapshot" \
+           < "$work/candidate.jar" 2>"$work/private.log") || fail "Production promotion held. See private pilot record."
+[[ $deployed == "DEPLOYED $attempt $tag $sha $digest" ]] || fail "Missing exact production acceptance."
+for path in /guide /demo /project /status/; do
+    status=$(curl -sS --connect-timeout 10 --max-time 25 -o /dev/null -w '%{http_code}' "https://finance-lab-project.com$path")
+    [[ $status == 200 ]] || fail "Signed-out HTTPS verification failed on $path."
+done
+proof=$(jq -c '{week,commit,release_id}' "$work/candidate")
+printf 'proof=%s\n' "$proof" >> "$GITHUB_OUTPUT"
