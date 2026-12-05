@@ -1,0 +1,41 @@
+name: Verify the release candidate on GitHub
+on:
+  push:
+    branches: [ops/verify-release-candidate-on-github]
+    paths: [.github/workflows/verify-release-candidate.yml]
+  workflow_dispatch:
+permissions: {}
+jobs:
+  verify-candidate:
+    if: github.repository == 'finance-lab-project/backend'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    permissions:
+      contents: read
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+      TAG: v0.5.0
+      SOURCE: dd63b4fbc8822699e44e30607fc03dd13eb09350
+      DIGEST: 1ae801793d9c4dd2bcfcdf7cd4689bad89b7878651455fbe6a95c7711436b9ac
+    steps:
+      - name: Verify the reviewed draft and hash the attached JAR
+        shell: bash
+        run: |
+          set -euo pipefail
+          jar="finance-lab-${TAG#v}.jar"
+          release=$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" |
+            jq -ce --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] | select(length == 1) | .[0]')
+          jq -e '.draft and (.prerelease | not)' <<<"$release" >/dev/null
+          target=$(jq -er .target_commitish <<<"$release")
+          if [[ "$target" != "$SOURCE" ]]; then
+            [[ "$target" == "release-candidates/$TAG-source" ]]
+            [[ "$(gh api "repos/$GH_REPO/git/ref/heads/$target" --jq '.object.sha')" == "$SOURCE" ]]
+          fi
+          asset=$(jq -er --arg jar "$jar" --arg digest "sha256:$DIGEST" '
+            [.assets[] | select(.name == $jar and .state == "uploaded" and .digest == $digest)]
+            | select(length == 1) | .[0].id' <<<"$release")
+          gh api -H 'Accept: application/octet-stream' "repos/$GH_REPO/releases/assets/$asset" > "$RUNNER_TEMP/$jar"
+          cd "$RUNNER_TEMP"
+          printf '%s  %s\n' "$DIGEST" "$jar" | sha256sum --check --strict
+          printf 'Verified %s at %s, SHA-256 %s\n' "$TAG" "$SOURCE" "$DIGEST" >> "$GITHUB_STEP_SUMMARY"
