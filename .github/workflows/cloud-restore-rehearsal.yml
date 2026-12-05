@@ -1,0 +1,38 @@
+name: Cloud restore rehearsal
+
+on:
+  pull_request:
+    branches: [main, migration/backend-bootstrap]
+    paths:
+      - .github/workflows/cloud-restore-rehearsal.yml
+      - ops/ci/test_cloud_restore.py
+      - ops/backup-budget
+      - ops/budget-snapshot.py
+      - src/main/resources/sql/init/schema.sql
+
+permissions:
+  contents: read
+
+jobs:
+  rehearsal:
+    name: Synthetic backup and restore
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@de0fac2e4500dabe0009e67214ff5f5447ce83dd # v6.0.2
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha }}
+      - name: Install rehearsal tools
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y age
+          aws --version
+          python3 -m venv "$RUNNER_TEMP/restore-tools"
+          "$RUNNER_TEMP/restore-tools/bin/pip" -q install 'moto[server]==5.1.11'
+      - name: Restore and verify a matching synthetic budget
+        run: "$RUNNER_TEMP/restore-tools/bin/python ops/ci/test_cloud_restore.py RestoreRehearsal.test_matching_reference -v"
+      - name: Hold the backup when the saved actual differs
+        run: "$RUNNER_TEMP/restore-tools/bin/python ops/ci/test_cloud_restore.py RestoreRehearsal.test_backup_reference_mismatch -v"
+      - name: Reject a mismatched reference after decryption
+        run: "$RUNNER_TEMP/restore-tools/bin/python ops/ci/test_cloud_restore.py RestoreRehearsal.test_restore_reference_mismatch -v"
