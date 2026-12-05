@@ -48,7 +48,7 @@ jobs:
         run: bash ops/ci/redesign-preview/run.sh "$PREVIEW_REVISION" "$RUNNER_TEMP/budget-preview"
       - name: Save the verified preview
         id: preview
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: budget-preview-${{ env.PREVIEW_REVISION }}
           path: ${{ runner.temp }}/budget-preview/
