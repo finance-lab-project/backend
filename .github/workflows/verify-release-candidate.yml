@@ -11,7 +11,7 @@ jobs:
     runs-on: ubuntu-24.04
     timeout-minutes: 5
     permissions:
-      contents: read
+      contents: write
     env:
       GH_TOKEN: ${{ github.token }}
       GH_REPO: ${{ github.repository }}
@@ -24,6 +24,7 @@ jobs:
         run: |
           set -euo pipefail
           jar="finance-lab-${TAG#v}.jar"
+          # GitHub includes drafts in the release list only for callers with push access.
           release=$(gh api --paginate --slurp "repos/$GH_REPO/releases?per_page=100" |
             jq -ce --arg tag "$TAG" '[.[][] | select(.tag_name == $tag)] | select(length == 1) | .[0]')
           jq -e '.draft and (.prerelease | not)' <<<"$release" >/dev/null
