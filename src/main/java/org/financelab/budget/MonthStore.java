@@ -354,7 +354,7 @@ class MonthStore {
         return new History(figures(owner, month), terms == null ? 0 : terms.revision(), categories);
     }
 
-    private MonthBudget.Figures figures(String owner, YearMonth month) {
+    MonthBudget.Figures figures(String owner, YearMonth month) {
         return savedFigures(owner, month).orElse(EMPTY_FIGURES);
     }
 

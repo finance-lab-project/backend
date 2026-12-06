@@ -15,6 +15,12 @@ paths:
       responses:
         '200':
           description: Saved income for the authenticated owner. A recorded zero is distinct from missing data. A missing rate leaves the converted amount unknown.
+          headers:
+            X-CSRF-TOKEN:
+              description: Session CSRF token for the existing same-origin language form.
+              schema: {type: string}
+            Content-Language:
+              schema: {type: string, enum: [ru, en]}
           content:
             application/json:
               schema:
