@@ -115,7 +115,7 @@ for (const mobile of [false, true]) {
         await assertFitsViewport(page);
 
         for (const [label, url] of [
-            ['Read the architecture decision', repo + '/blob/main/docs/implementation-approach.md'],
+            ['Read the architecture decision', 'https://github.com/finance-lab-project/docs/blob/main/docs/implementation-approach.md'],
             ['Release history on GitHub', repo + '/releases'],
         ]) {
             const link = page.getByRole('link', { name: label });
@@ -126,7 +126,7 @@ for (const mobile of [false, true]) {
             await response.dispose();
         }
 
-        const instructionsUrl = repo + '/blob/main/docs/budget-pilot-guide.md#run-the-local-fixture';
+        const instructionsUrl = 'https://github.com/finance-lab-project/docs/blob/main/docs/budget-pilot-guide.md#run-the-local-fixture';
         const instructions = page.getByRole('link', { name: 'Build and test instructions in the repository' });
         assert.equal(await instructions.getAttribute('href'), instructionsUrl);
         const documentUrl = instructionsUrl.split('#')[0];

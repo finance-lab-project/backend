@@ -4,7 +4,8 @@ const path = require('node:path');
 const test = require('node:test');
 
 const root = path.resolve(__dirname, '../../..');
-const read = file => readFileSync(path.join(root, file), 'utf8');
+const handbook = path.resolve(root, process.env.DOCS_CHECKOUT || 'target-dependencies/docs');
+const read = file => readFileSync(path.join(file.startsWith('docs/') ? handbook : root, file), 'utf8');
 
 test('the contributor section links to the fixture, MIT license, security contact and source notes', () => {
     const section = read('README.md').split('## Contributing\n')[1]?.split('\n## ')[0];
@@ -16,7 +17,8 @@ test('the contributor section links to the fixture, MIT license, security contac
         'docs/moex-instrument-source.md',
         'docs/sber-retail-savings-source.md',
     ]) {
-        assert.ok(section.includes(`](${file})`), `Missing contributor link to ${file}`);
+        const url = file.startsWith('docs/') ? 'https://github.com/finance-lab-project/docs/blob/main/' + file : file;
+        assert.ok(section.includes(`](${url})`), `Missing contributor link to ${file}`);
         const [name, anchor] = file.split('#');
         const contents = read(name);
         if (anchor) {
