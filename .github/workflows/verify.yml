@@ -20,7 +20,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: finance-lab-project/docs
-          ref: 1c299a8824d278577bd3860d239f453656d721dc
+          ref: 9eea84d31d33cf7a625c425ab9094764801f9dbd
           path: target-dependencies/docs
           persist-credentials: false
       - uses: actions/checkout@v7
