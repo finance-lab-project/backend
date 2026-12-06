@@ -82,6 +82,34 @@ class PlanStore {
                 decemberOverrides(owner, january, january.toString(), true));
     }
 
+    // Preview the same effective January rates when a read arrives before a write has materialized rollover.
+    Map<String, Long> projectedJanuaryRates(String owner, YearMonth selected, YearMonth current) {
+        YearMonth january = current.withMonth(1);
+        if (selected.isBefore(january)) return Map.of();
+        var terms = terms(owner, current);
+        if (terms == null || terms.since().compareTo(january.toString()) >= 0) return Map.of();
+
+        var saved = savedSettings(owner, january.minusMonths(1)).draft();
+        var preview = PlanCalculator.evaluate(withHistoricalAverages(owner, january, saved));
+        var previousAmounts = new HashMap<String, Long>();
+        jdbc.sql("SELECT category, plan FROM planning_category WHERE owner = ? AND since = ?")
+                .params(owner, terms.since()).query(rs -> {
+                    previousAmounts.put(rs.getString("category"), rs.getLong("plan"));
+                });
+        var overrides = decemberOverrides(owner, january, january.toString(), true);
+        var projected = new HashMap<String, Long>();
+        for (int i = 0; i < preview.draft().rows().size(); i++) {
+            var row = preview.draft().rows().get(i);
+            long amount = Long.parseLong(preview.fields().get(i).amount());
+            // An unchanged rate is copied and yields to the last explicit monthly override.
+            if (!overrides.contains(row.code()) && (!row.equals(saved.rows().get(i))
+                    || amount != previousAmounts.get(row.code()))) {
+                projected.put(row.code(), amount);
+            }
+        }
+        return projected;
+    }
+
     // Called within the month write transaction so the new plans and historical figures commit together.
     void recalculateFromHistory(String owner, YearMonth current) {
         Settings settings = savedSettings(owner, current);
