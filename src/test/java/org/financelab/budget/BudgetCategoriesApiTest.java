@@ -42,6 +42,15 @@ class BudgetCategoriesApiTest {
             assertThat(known.get("incomingCarryover").asString()).isEqualTo("0.00");
             assertThat(known.get("available").asString()).isEqualTo("1500.00");
 
+            // Earlier known history cannot make a later plan-only snapshot complete.
+            jdbc.sql("INSERT INTO category_month VALUES ('owner-b','2027-01','groceries',800,0,0)").update();
+            assertThat(category(b, "").get("incomingCarryover").isNull()).isTrue();
+            assertThat(category(b, "").get("available").isNull()).isTrue();
+            jdbc.sql("UPDATE category_month SET revision=1 WHERE owner='owner-b' AND period='2027-01' AND category='groceries'").update();
+            assertThat(category(b, "").get("incomingCarryover").asString()).isEqualTo("800.00");
+            assertThat(category(b, "").get("available").asString()).isEqualTo("2300.00");
+            jdbc.sql("DELETE FROM category_month WHERE owner='owner-b' AND period='2027-01' AND category='groceries'").update();
+
             jdbc.sql("UPDATE category_month SET actual=0, revision=0 WHERE owner='owner-a' AND category='groceries'").update();
             assertThat(category(a, "").get("spent").isNull()).isTrue();
             jdbc.sql("UPDATE category_month SET revision=1 WHERE owner='owner-a' AND category='groceries'").update();

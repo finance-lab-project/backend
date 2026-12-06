@@ -57,7 +57,7 @@ class BudgetCategoriesApi {
             var planned = BigDecimal.valueOf(plan);
             var remainder = spent == null ? null : planned.subtract(spent);
             var base = balances.get(code);
-            var opening = base == null ? null : CurrencyBalances.subtract(base, currencies.budgetTotal(selected, 0,
+            var opening = base == null || !base.allActualsRecorded() ? null : CurrencyBalances.subtract(base.rubles(), currencies.budgetTotal(selected, 0,
                     priorCurrency.getOrDefault(field, List.of())));
             var available = remainder == null || opening == null ? null : opening.add(remainder);
             return new Category(code, rs.getString("name"), money(planned), money(spent), money(remainder),

@@ -56,5 +56,5 @@ components:
         monthlyRemainder: {$ref: '#/components/schemas/OptionalMoney', description: Planned less spent.}
         incomingCarryover:
           $ref: '#/components/schemas/OptionalMoney'
-          description: Prior recorded plan less actuals. Null without a recorded balance or with unpriced currency.
+          description: Prior recorded plan less actuals. Null without prior rows, with any prior plan-only row lacking recorded spend, or with unpriced currency.
         available: {$ref: '#/components/schemas/OptionalMoney', description: Monthly remainder plus incoming carryover.}

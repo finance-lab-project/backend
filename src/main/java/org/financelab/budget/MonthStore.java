@@ -223,22 +223,33 @@ class MonthStore {
     private MonthBudget read(String owner, YearMonth month, YearMonth current, boolean withBuffer,
                              MonthBudget.Figures figures) {
         var terms = plans.terms(owner, month);
-        var buffers = withBuffer ? openingBalances(owner, month.isBefore(current) ? month : current) : Map.<String, BigInteger>of();
+        var buffers = withBuffer ? openingBalances(owner, month.isBefore(current) ? month : current) : Map.<String, OpeningBalance>of();
         var categories = categoryRows(owner, month, current, terms)
                 .query((rs, index) -> new MonthBudget.Category(rs.getString("category"), rs.getString("name"),
                         rs.getString("kind"), rs.getLong("plan"), rs.getLong("actual"),
-                        rs.getBoolean("actual_recorded"), buffers.getOrDefault(rs.getString("category"), BigInteger.ZERO)))
+                        rs.getBoolean("actual_recorded"), buffers.getOrDefault(rs.getString("category"), OpeningBalance.EMPTY).rubles()))
                 .list();
         return new MonthBudget(terms, figures, categories);
     }
 
-    Map<String, BigInteger> openingBalances(String owner, YearMonth cutoff) {
-        var balances = new HashMap<String, BigInteger>();
+    record OpeningBalance(BigInteger rubles, boolean allActualsRecorded) {
+        private static final OpeningBalance EMPTY = new OpeningBalance(BigInteger.ZERO, false);
+
+        OpeningBalance plus(OpeningBalance next) {
+            return new OpeningBalance(rubles.add(next.rubles), allActualsRecorded && next.allActualsRecorded);
+        }
+    }
+
+    Map<String, OpeningBalance> openingBalances(String owner, YearMonth cutoff) {
+        var balances = new HashMap<String, OpeningBalance>();
         jdbc.sql("""
-                SELECT category, plan, actual FROM category_month WHERE owner = ? AND period < ?
+                SELECT m.category, m.plan, m.actual, (m.actual <> 0 OR m.revision > 0 OR EXISTS (
+                    SELECT 1 FROM budget_actual_fx f WHERE f.owner = m.owner AND f.period = m.period
+                    AND f.field = 'amount-' || m.category
+                )) AS recorded FROM category_month m WHERE m.owner = ? AND m.period < ?
                 """).params(owner, cutoff.toString()).query(rs -> {
             var amount = BigInteger.valueOf(rs.getLong("plan")).subtract(BigInteger.valueOf(rs.getLong("actual")));
-            balances.merge(rs.getString("category"), amount, BigInteger::add);
+            balances.merge(rs.getString("category"), new OpeningBalance(amount, rs.getBoolean("recorded")), OpeningBalance::plus);
         });
         return balances;
     }
