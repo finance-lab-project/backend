@@ -2,3 +2,5 @@
 *.sqlite
 *.sqlite-*
 .vscode/
+
+/target-dependencies/
