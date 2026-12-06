@@ -9,7 +9,8 @@ import sqlite3
 from tempfile import TemporaryDirectory
 
 
-PILOT_OWNER = "pilot-owner"
+PILOT_OWNER = "a9f01ea2-0e3c-4b93-a8a0-7e4a95cf4776"
+LEGACY_PILOT_OWNER = "pilot-owner"
 
 
 class SnapshotError(Exception):
@@ -56,10 +57,16 @@ def check_figures(db, reference):
             or any(type(reference.get(field)) is not int for field in fields)):
         raise SnapshotError("Invalid monthly or yearly budget reference.")
 
+    # A restored snapshot predates or follows the atomic PilotOwnerMigration.
+    owners = db.execute("SELECT DISTINCT owner FROM category_month WHERE owner IN (?, ?)",
+                        (PILOT_OWNER, LEGACY_PILOT_OWNER)).fetchall()
+    if len(owners) != 1:
+        raise SnapshotError("Expected category history for exactly one pilot identity.")
+    owner = owners[0][0]
     saved = db.execute("""
         SELECT plan, actual FROM category_month
          WHERE owner = ? AND period = ? AND category = ?
-        """, (PILOT_OWNER, month, category)).fetchone()
+        """, (owner, month, category)).fetchone()
     if saved is None:
         raise SnapshotError("The reference category has no saved month.")
 
@@ -68,12 +75,12 @@ def check_figures(db, reference):
     buffer = db.execute("""
         SELECT coalesce(sum(plan - actual), 0) FROM category_month
          WHERE owner = ? AND category = ? AND period < ?
-        """, (PILOT_OWNER, category, cutoff)).fetchone()[0]
+        """, (owner, category, cutoff)).fetchone()[0]
     year = month[:4]
     spending = sum(actual for (actual,) in db.execute("""
         SELECT actual FROM category_month
          WHERE owner = ? AND period BETWEEN ? AND ?
-        """, (PILOT_OWNER, year + "-01", year + "-12")))
+        """, (owner, year + "-01", year + "-12")))
     for field, actual in zip(fields, (*saved, buffer, spending)):
         if reference[field] != actual:
             raise SnapshotError(f"Budget reference mismatch for {field}.")

@@ -35,7 +35,9 @@ jobs:
           java-version: '25'
       - run: mvn --batch-mode --no-transfer-progress "-Dbudget.measurement.release=$(git rev-parse HEAD)" verify
       - name: Test sprint worker safeguards
-        run: python3 -m unittest discover -s ops/agents -v
+        run: |
+          python3 -m unittest discover -s ops/agents -v
+          python3 -m unittest discover -s ops -p test_budget_snapshot.py -v
       - name: Run JavaScript and hosted browser acceptance tests
         run: bash ops/ci/hosted-acceptance.sh
       - name: Retain synthetic acceptance evidence
