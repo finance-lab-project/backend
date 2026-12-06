@@ -20,13 +20,13 @@ jobs:
       - uses: actions/checkout@v7
         with:
           repository: finance-lab-project/docs
-          ref: c8bb35f547db7e7b60e5cf61daaf51f7eb352215
+          ref: 1c299a8824d278577bd3860d239f453656d721dc
           path: target-dependencies/docs
           persist-credentials: false
       - uses: actions/checkout@v7
         with:
           repository: finance-lab-project/observability
-          ref: 5a47c1eec98628df4c418162a5b13d89962ca223
+          ref: b0623c6567d1456f81cbfdf489f800c92493eb97
           path: target-dependencies/observability
           persist-credentials: false
       - uses: actions/setup-java@v6
