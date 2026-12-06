@@ -81,12 +81,20 @@ def outstanding_ledger(comments, issues):
     return None
 
 
+def original_pickup_drained(read):
+    repo = f"repos/{ORG}/{LEGACY}"
+    workflow = repo + "/actions/workflows/copilot-sprint-pickup.yml"
+    if not read(repo)["archived"] and read(workflow)["state"] != "disabled_manually":
+        return False
+    for state in ("queued", "in_progress", "waiting", "requested", "pending"):
+        if read(f"{workflow}/runs?status={state}&per_page=1")["total_count"]:
+            return False
+    return True
+
+
 def choose(read, repository=None, *, preview=False):
-    old = read(f"repos/{ORG}/{LEGACY}")
-    if not old["archived"]:
-        status = read(f"repos/{ORG}/{LEGACY}/actions/workflows/copilot-sprint-pickup.yml")
-        if status["state"] != "disabled_manually" and not preview:
-            return None, "Original GitHub Actions selector is still active."
+    if not preview and not original_pickup_drained(read):
+        return None, "Original selector remains active or has an unfinished pickup run."
     tracks = {n: repo for n, repo in TRACKS if repository is None or repo == repository}
     issues = {n: transferred(n, repo, read, allow_pending=True) for n, repo in tracks.items()}
     pending = outstanding_ledger(read(LEDGER + "?per_page=100", paginate=True), issues)
@@ -152,6 +160,12 @@ def main():
         marker = f"<!-- finance-lab:split-claim:v1 legacy={number} issue={url} -->"
         if not in_sprint_window():
             print("Sprint window closed during selection. Skipping claim.")
+            return
+        if not original_pickup_drained(api):
+            print("Original selector resumed during selection. Skipping claim.")
+            return
+        if not in_sprint_window():
+            print("Sprint window closed before claim. Skipping claim.")
             return
         comment = api(LEDGER, body=marker + "\nGitHub Actions selected " + url + " for the hosted Codex worker.")
         if comment["body"].splitlines()[0] != marker or comment["user"]["login"] != "github-actions[bot]":

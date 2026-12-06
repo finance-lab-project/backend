@@ -9,6 +9,7 @@ from split_sprint import CLAIMED, END, LEDGER, ORG, READY, REVIEWED, TRACKS, cho
 class Fixture:
     def __init__(self):
         self.legacy = "disabled_manually"
+        self.pending_state = None
         self.comments = []
         self.preflight = []
         self.dependencies = []
@@ -28,6 +29,8 @@ class Fixture:
     def read(self, path, *, paginate=False):
         if path == f"repos/{ORG}/finance-lab":
             return {"archived": False}
+        if "/runs?status=" in path:
+            return {"total_count": int(self.pending_state == path.split("status=")[1].split("&")[0])}
         if "/actions/workflows/" in path:
             return {"state": self.legacy}
         if path.startswith(LEDGER):
@@ -167,3 +170,8 @@ class SelectionTest(unittest.TestCase):
                 return dict(self.fixture.issues[235], html_url=f"https://github.com/{ORG}/finance-lab/issues/235")
             return self.fixture.read(path, **kwargs)
         self.assertEqual(choose(read, "frontend")[0][0], 209)
+
+    def test_disabled_original_with_queued_run_cannot_claim(self):
+        self.fixture.pending_state = "queued"
+        self.assertIsNone(choose(self.fixture.read, "frontend")[0])
+        self.assertEqual(choose(self.fixture.read, "frontend", preview=True)[0][0], 235)
