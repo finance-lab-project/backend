@@ -43,7 +43,10 @@ class BudgetIncomeApiTest {
                     VALUES ('owner-a','2027-03','income','USD','1.00')
                     """).update();
             assertThat(read(a, API).get("actualIncome").isNull()).isTrue();
-            app.getBean(JdbcClient.class).sql("INSERT INTO fx_publication VALUES ('2027-02-28','83.45','91.25')").update();
+            app.getBean(JdbcClient.class).sql("""
+                    UPDATE budget_actual_fx SET rate='83.45', effective_date='2027-02-28', source='synthetic'
+                    WHERE owner='owner-a' AND period='2027-03' AND field='income' AND currency='USD'
+                    """).update();
             assertThat(read(a, API).get("actualIncome").asString()).isEqualTo("83.45");
             assertThat(read(b, API).get("actualIncome").asString()).isEqualTo("50000.00");
         }
