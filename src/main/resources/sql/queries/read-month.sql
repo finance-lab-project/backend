@@ -26,4 +26,5 @@
        AND NOT EXISTS (SELECT 1 FROM category_month m WHERE m.owner = :owner
                         AND m.period = :period AND m.category = r.category)
 )
-SELECT r.* FROM rows r ORDER BY r.addition_order;
+SELECT r.*, e.period AS effective_period FROM rows r
+LEFT JOIN effective_rates e ON e.category = r.category ORDER BY r.addition_order;

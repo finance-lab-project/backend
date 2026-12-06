@@ -1,0 +1,60 @@
+openapi: 3.1.0
+info:
+  title: Finance Lab monthly category overview
+  version: 1.0.0
+  description: >
+    The Budget module owns category planning, booked currency rates, precise money and historical
+    carryover. Identity supplies the session owner. The React client formats the decimal strings
+    for RU or EN and displays an unknown amount explicitly. Existing MVC write routes retain
+    session CSRF protection and remain the editor and rollback path.
+paths:
+  /api/v1/budget/categories:
+    get:
+      operationId: readMonthlyCategories
+      security: [{ownerSession: []}]
+      parameters:
+        - name: month
+          in: query
+          description: Defaults to the current Moscow planning month.
+          schema: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}
+      responses:
+        '200':
+          description: Category rows in display order for the authenticated owner.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [period, currency, categories]
+                properties:
+                  period: {type: string}
+                  currency: {const: RUB}
+                  categories: {type: array, items: {$ref: '#/components/schemas/Category'}}
+              examples:
+                noCarryoverHistory:
+                  value: {period: '2027-03', currency: RUB, categories: [{code: groceries, name: Groceries, planned: '18000.00', spent: '16500.00', monthlyRemainder: '1500.00', incomingCarryover: null, available: null}]}
+                recordedZeroCarryover:
+                  value: {period: '2027-03', currency: RUB, categories: [{code: groceries, name: Groceries, planned: '18000.00', spent: '16500.00', monthlyRemainder: '1500.00', incomingCarryover: '0.00', available: '1500.00'}]}
+        '302': {description: Sign-in required.}
+        '400': {description: Invalid planning month.}
+components:
+  securitySchemes:
+    ownerSession: {type: apiKey, in: cookie, name: JSESSIONID}
+  schemas:
+    Money: {type: string, pattern: '^-?[0-9]+\.[0-9]{2}$'}
+    OptionalMoney:
+      oneOf: [{$ref: '#/components/schemas/Money'}, {type: 'null'}]
+    Category:
+      type: object
+      required: [code, name, planned, spent, monthlyRemainder, incomingCarryover, available]
+      properties:
+        code: {type: string}
+        name: {type: string, description: Owner-defined category label.}
+        planned: {$ref: '#/components/schemas/Money'}
+        spent:
+          $ref: '#/components/schemas/OptionalMoney'
+          description: Recorded spend at booked rates. Null when missing or unpriced.
+        monthlyRemainder: {$ref: '#/components/schemas/OptionalMoney', description: Planned less spent.}
+        incomingCarryover:
+          $ref: '#/components/schemas/OptionalMoney'
+          description: Prior recorded plan less actuals. Null without prior rows, with any prior plan-only row lacking recorded spend, or with unpriced currency.
+        available: {$ref: '#/components/schemas/OptionalMoney', description: Monthly remainder plus incoming carryover.}
