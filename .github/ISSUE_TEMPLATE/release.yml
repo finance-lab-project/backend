@@ -1,0 +1,30 @@
+name: Release work
+description: Rehearsal, release coordination and promotion in the scheduled production window.
+body:
+  - type: input
+    id: start
+    attributes:
+      label: Release start (Moscow)
+      description: Work can begin on this date.
+      placeholder: YYYY-MM-DD
+    validations:
+      required: true
+  - type: textarea
+    id: outcome
+    attributes:
+      label: User outcome
+      description: Identify the release candidate, window and required verification.
+    validations:
+      required: true
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance examples
+      description: Give an input, expected result, and an edge case the reviewer can verify.
+    validations:
+      required: true
+  - type: input
+    id: dependencies
+    attributes:
+      label: Dependencies
+      description: 'List prerequisite issues as #38, #39. Leave blank if there are none.'

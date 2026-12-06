@@ -1,4 +1,4 @@
-"""Select one transferred December sprint issue using repository-local writes only."""
+"""Select a transferred sprint issue, with one outstanding owner per repository."""
 import argparse
 import json
 import re
@@ -41,13 +41,15 @@ def offered(issue):
             and not any("blocked" in name.lower() for name in names))
 
 
-def transferred(number, repo, read):
+def transferred(number, repo, read, *, allow_pending=False):
     issue = read(f"repos/{ORG}/{LEGACY}/issues/{number}")
     if "url" in issue and issue.get("message") == "Moved Permanently":
         prefix = f"https://api.github.com/repos/{ORG}/{repo}/issues/"
         if not issue["url"].startswith(prefix) or not issue["url"][len(prefix):].isdigit():
             raise ValueError(f"Unexpected transfer for legacy #{number}")
         issue = read(issue["url"].removeprefix("https://api.github.com/"))
+    if allow_pending and issue.get("html_url") == f"https://github.com/{ORG}/{LEGACY}/issues/{number}":
+        return None
     # gh may already have followed an official permanent redirect.
     if issue["html_url"] != f"https://github.com/{ORG}/{repo}/issues/{issue['number']}":
         raise ValueError(f"Transfer of legacy #{number} to {repo} is unverified")
@@ -64,38 +66,49 @@ def outstanding_ledger(comments, issues):
         match = CLAIM.match(comment["body"])
         if not match:
             continue
-        issue = issues[int(match[1])]
+        number = int(match[1])
+        if number not in dict(TRACKS):
+            raise ValueError(f"Unknown issue in authenticated claim: #{number}")
+        if number not in issues:
+            continue
+        issue = issues.get(number)
+        if not issue:
+            raise ValueError(f"Outstanding claim cannot be reconciled with legacy #{number}")
         if issue["html_url"] != match[2]:
             raise ValueError("An existing claim refers to a different issue")
         if REVIEWED not in labels(issue):
-            return True
-    return False
+            return comment
+    return None
 
 
-def choose(read):
+def choose(read, repository=None, *, preview=False):
     old = read(f"repos/{ORG}/{LEGACY}")
     if not old["archived"]:
         status = read(f"repos/{ORG}/{LEGACY}/actions/workflows/copilot-sprint-pickup.yml")
-        if status["state"] != "disabled_manually":
+        if status["state"] != "disabled_manually" and not preview:
             return None, "Original GitHub Actions selector is still active."
-    issues = {n: transferred(n, repo, read) for n, repo in TRACKS}
-    if outstanding_ledger(read(LEDGER + "?per_page=100", paginate=True), issues):
-        return None, "A selected handoff is waiting for its accepted receipt."
-    for repo in [LEGACY, *sorted({r for _, r in TRACKS})]:
+    tracks = {n: repo for n, repo in TRACKS if repository is None or repo == repository}
+    issues = {n: transferred(n, repo, read, allow_pending=True) for n, repo in tracks.items()}
+    pending = outstanding_ledger(read(LEDGER + "?per_page=100", paginate=True), issues)
+    if pending:
+        return None, "Resume the existing handoff and record its acceptance: " + pending["body"].splitlines()[0]
+    for repo in [LEGACY, *sorted(set(tracks.values()))]:
         for label in (CLAIMED, READY):
             entries = read(f"repos/{ORG}/{repo}/issues?state=all&labels={label.replace(':', '%3A')}&per_page=100", paginate=True)
             for item in entries:
                 if "pull_request" in item or REVIEWED in labels(item):
                     continue
+                if repo == LEGACY and repository and dict(TRACKS).get(item["number"], repository) != repository:
+                    continue
                 if CLAIMED in labels(item) or (label == READY and (item["state"] == "closed" or item["assignees"])):
-                    return None, f"Existing claim or owned handoff at {item['html_url']}."
-    for number, repo in TRACKS:
+                    return None, f"Resume the existing handoff at {item['html_url']}."
+    for number, repo in tracks.items():
         issue = issues[number]
-        if not offered(issue):
+        if issue is None or not offered(issue):
             continue
         if number == 241:
-            preflight = transferred(237, "backend", read)
-            if REVIEWED not in labels(issues[235]):
+            preflight = transferred(237, "backend", read, allow_pending=True)
+            if not preflight or not issues.get(235) or REVIEWED not in labels(issues[235]):
                 continue
             if (preflight["state"], preflight.get("state_reason")) != ("closed", "completed"):
                 evidence = read(f"repos/{ORG}/backend/issues/{preflight['number']}/comments?per_page=100", paginate=True)
@@ -125,12 +138,15 @@ def in_sprint_window():
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--claim", action="store_true")
+    parser.add_argument("--repository", choices=sorted({repo for _, repo in TRACKS}))
     args = parser.parse_args()
     if args.claim and not in_sprint_window():
         print("Outside the Moscow sprint window.")
         return
-    selected, reason = choose(api)
+    selected, reason = choose(api, args.repository, preview=not args.claim)
     print(reason)
+    if selected and not args.claim:
+        print("Read-only probe selected", selected[1])
     if selected and args.claim:
         number, url = selected
         marker = f"<!-- finance-lab:split-claim:v1 legacy={number} issue={url} -->"

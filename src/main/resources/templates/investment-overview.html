@@ -1,0 +1,47 @@
+<div xmlns:th="http://www.thymeleaf.org" th:fragment="content">
+    <p th:unless="${snapshot.hasEntries()}" th:text="#{overview.empty}">За выбранный период и ранее операций нет.</p>
+    <div th:if="${snapshot.hasEntries()}">
+        <p><span th:text="#{overview.date}">Дата оценки:</span>
+            <time id="portfolio-valuation-date" th:datetime="${snapshot.date()}" th:text="${@budgetPeriod.date(snapshot.date())}"></time>
+        </p>
+        <p class="hint" th:if="${snapshot.unknownOpeningComposition()}" th:text="#{overview.unknown-opening}"></p>
+        <p class="hint" th:text="#{overview.summary-help}"></p>
+        <div th:each="total : ${snapshot.totals()}" th:with="performance=${snapshot.performance().get(total.currency())}" th:attr="data-currency=${total.currency()}">
+            <h3 th:text="${total.currency()}"></h3>
+            <dl class="summary">
+                <div><dt th:text="#{overview.value}">Общая стоимость</dt><dd data-value th:text="${total.value() ?: #messages.msg('ui.incomplete-valuation')}"></dd></div>
+                <div><dt th:text="#{overview.cash}">Свободные деньги</dt><dd data-cash th:text="${total.cash() ?: #messages.msg('ui.incomplete-valuation')}"></dd></div>
+                <div><dt th:text="#{overview.inflows}">Пополнения</dt><dd data-inflows th:text="${total.inflows()}"></dd></div>
+                <div><dt th:text="#{overview.outflows}">Выводы</dt><dd data-outflows th:text="${total.outflows()}"></dd></div>
+                <div><dt th:text="#{overview.net-transfers}">Чистый внешний поток</dt><dd data-net-transfers th:text="${total.netTransfers()}"></dd></div>
+                <div><dt th:text="#{overview.payouts}">Выплаты</dt><dd data-payouts th:text="${total.payouts()}"></dd></div>
+                <div><dt th:text="#{overview.change}">Изменение стоимости</dt><dd data-change th:text="${total.change() ?: #messages.msg('ui.incomplete-valuation')}"></dd></div>
+                <div><dt th:text="#{overview.profit}">Прибыль с учётом переводов</dt><dd data-profit th:text="${total.profit() ?: #messages.msg('ui.incomplete-valuation')}"></dd></div>
+            </dl>
+            <h4 th:text="#{overview.performance}"></h4>
+            <p class="hint" th:if="${performance.incomplete() and performance.lastCurrencyMismatch() == null}" data-performance-incomplete th:text="#{overview.performance-incomplete}"></p>
+            <p class="hint" th:if="${performance.lastCurrencyMismatch() != null}" data-cross-currency-performance th:text="#{overview.cross-currency-performance}"></p>
+            <dl class="summary">
+                <div><dt th:text="#{overview.net-invested}"></dt><dd data-net-invested th:text="${performance.netInvested() ?: #messages.msg('ui.incomplete-valuation')}"></dd></div>
+                <div><dt th:text="#{overview.investment-result}"></dt><dd data-investment-result th:text="${performance.profit() == null ? #messages.msg('ui.incomplete-valuation') : performance.profit() + ' ' + total.currency()}"></dd></div>
+                <div><dt th:text="#{overview.drawdown}"></dt><dd data-drawdown th:text="${performance.drawdown() == null ? #messages.msg('overview.no-peak') : performance.drawdown() + '%'}"></dd></div>
+                <div th:if="${performance.firstObservation() != null}"><dt th:text="#{overview.first-observation}"></dt><dd><time data-first-observation th:datetime="${performance.firstObservation()}" th:text="${@budgetPeriod.date(performance.firstObservation())}"></time></dd></div>
+                <div th:if="${performance.peakDate() != null}"><dt th:text="#{overview.peak-date}"></dt><dd><time data-peak-date th:datetime="${performance.peakDate()}" th:text="${@budgetPeriod.date(performance.peakDate())}"></time></dd></div>
+            </dl>
+        </div>
+        <p class="hint" th:text="#{overview.performance-help}"></p>
+    </div>
+    <h3 id="portfolio-holdings" th:text="${snapshot.unknownOpeningComposition() ? #messages.msg('overview.known-changes') : #messages.msg('overview.portfolio-holdings')}"></h3>
+    <p th:if="${snapshot.holdings().isEmpty()}" th:text="${snapshot.unknownOpeningComposition() ? #messages.msg('overview.no-known-changes') : #messages.msg('ledger.no-positions')}"></p>
+    <ul th:unless="${snapshot.holdings().isEmpty()}">
+        <li class="plan-row" th:each="holding : ${snapshot.holdings()}">
+            <strong th:text="${holding.instrument()}"></strong>
+            <span> · <span th:text="#{ledger.units}"></span>: <span th:text="${holding.units()}"></span></span>
+            <span th:if="${holding.tradeDate() != null}">
+                · <span th:text="#{ledger.trade-date}">Дата торгов</span>: <time th:datetime="${holding.tradeDate()}" th:text="${@budgetPeriod.date(holding.tradeDate())}"></time>
+            </span>
+            <span th:if="${holding.stale()}"> · <span th:text="#{ledger.stale}">Котировка устарела</span></span>
+            <span th:text="${holding.value() == null ? ' · ' + #messages.msg('ui.incomplete-valuation') : ' · ' + #messages.msg('ledger.value') + ': ' + holding.value() + ' ' + holding.currency()}"></span>
+        </li>
+    </ul>
+</div>

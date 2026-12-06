@@ -1,0 +1,50 @@
+name: Build and tests
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+          ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/checkout@v7
+        with:
+          repository: finance-lab-project/docs
+          ref: 9eea84d31d33cf7a625c425ab9094764801f9dbd
+          path: target-dependencies/docs
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: finance-lab-project/observability
+          ref: b0623c6567d1456f81cbfdf489f800c92493eb97
+          path: target-dependencies/observability
+          persist-credentials: false
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: '25'
+      - run: mvn --batch-mode --no-transfer-progress "-Dbudget.measurement.release=$(git rev-parse HEAD)" verify
+      - name: Test sprint worker safeguards
+        run: |
+          python3 -m unittest discover -s ops/agents -v
+          python3 -m unittest discover -s ops -p test_budget_snapshot.py -v
+      - name: Run JavaScript and hosted browser acceptance tests
+        run: bash ops/ci/hosted-acceptance.sh
+      - name: Retain synthetic acceptance evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: acceptance-${{ github.event.pull_request.head.sha || github.sha }}
+          path: target/acceptance-evidence/
+          if-no-files-found: ignore
+          retention-days: 7

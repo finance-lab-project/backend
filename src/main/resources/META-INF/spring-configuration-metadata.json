@@ -1,0 +1,30 @@
+{
+  "properties": [
+    {
+      "name": "budget.current-month",
+      "type": "java.lang.String",
+      "description": "Override the calendar month for a reproducible walkthrough (yyyy-MM)."
+    },
+    {
+      "name": "budget.pilot-password-hash",
+      "type": "java.lang.String",
+      "description": "Bcrypt hash of the private pilot owner password."
+    },
+    {
+      "name": "budget.pilot-username",
+      "type": "java.lang.String",
+      "description": "Sign-in name for the private pilot owner.",
+      "defaultValue": "pilot-owner"
+    },
+    {
+      "name": "budget.owner-a-password",
+      "type": "java.lang.String",
+      "description": "Password for the synthetic owner-a account."
+    },
+    {
+      "name": "budget.owner-b-password",
+      "type": "java.lang.String",
+      "description": "Password for the synthetic owner-b account."
+    }
+  ]
+}

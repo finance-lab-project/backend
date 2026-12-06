@@ -16,6 +16,10 @@ on:
   workflow_dispatch:
     inputs:
       probe:
+    strategy:
+      fail-fast: false
+      matrix:
+        repository: [backend, frontend, docs, observability]
         description: Read-only migration probe
         type: boolean
         default: true
@@ -43,14 +47,19 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: python3 ops/agents/split_sprint.py
+      - run: python3 ops/agents/split_sprint.py --repository "$DESTINATION"
         env:
+          DESTINATION: ${{ matrix.repository }}
           GH_TOKEN: ${{ github.token }}
   pickup:
+    strategy:
+      fail-fast: false
+      matrix:
+        repository: [backend, frontend, docs, observability]
     if: github.repository == 'finance-lab-project/backend' && github.ref == 'refs/heads/main' && vars.COPILOT_SPRINT_ENABLED == 'true' && (github.event_name == 'schedule' || (github.event_name == 'workflow_dispatch' && !inputs.probe))
     needs: test-selector
     concurrency:
-      group: split-sprint-claim
+      group: split-sprint-claim-${{ matrix.repository }}
       cancel-in-progress: false
     runs-on: ubuntu-latest
     timeout-minutes: 5
@@ -63,6 +72,7 @@ jobs:
       - uses: actions/checkout@v7
         with:
           persist-credentials: false
-      - run: python3 ops/agents/split_sprint.py --claim
+      - run: python3 ops/agents/split_sprint.py --claim --repository "$DESTINATION"
         env:
+          DESTINATION: ${{ matrix.repository }}
           GH_TOKEN: ${{ github.token }}

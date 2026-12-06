@@ -1,0 +1,131 @@
+<!doctype html>
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{ui.enter-history-finance-lab}">Ввод истории · Finance Lab</title>
+    <link rel="stylesheet" th:href="@{/budget.css}">
+    <script th:replace="~{period-picker :: script}"></script>
+    <script defer th:src="@{/money.js}"></script>
+    <script th:attr="data-save-unconfirmed=#{client.save-unconfirmed},
+            data-month-session-ended=#{client.month-session-ended},
+            data-month-save-failed=#{client.month-save-failed}" defer th:src="@{/month.js}"></script>
+</head>
+<body>
+<header class="app-bar">
+    <span class="brand">Finance Lab</span>
+    <form th:replace="~{language :: picker(@{/history/{p}(p=${period})})}"></form>
+    <div th:replace="~{account-actions :: controls(false)}"></div>
+</header>
+<div class="layout">
+    <aside>
+        <nav th:replace="~{product-navigation :: sections('budget', @{/})}"></nav>
+        <nav class="budget-nav" aria-label="Страницы бюджета" th:aria-label="#{nav.budget-pages}">
+            <a class="nav-link" th:href="@{/}" th:text="#{ui.month}">Месяц</a>
+            <a class="nav-link" data-year-report th:href="@{/years/{y}(y=${period.year})}" th:text="#{ui.summary}">Итоги</a>
+            <a class="nav-link" th:href="@{/settings}" th:text="#{ui.settings}">Настройки</a>
+            <span class="selected" aria-current="page" th:text="#{ui.enter-history}">Ввод истории</span>
+        </nav>
+    </aside>
+    <main id="history">
+        <div class="period-bar">
+            <div>
+                <h1 th:text="#{ui.enter-history}">Ввод истории</h1>
+                <form id="period-picker" class="period-picker" th:action="@{/history}" method="get"
+                      th:data-latest-period="${current.minusMonths(1)}">
+                    <label><span th:remove="tag" th:text="#{ui.month}">Месяц</span>
+                        <select name="month">
+                            <option th:each="name, i : ${months}" th:value="${i.count}" th:text="${name}"
+                                    th:selected="${i.count == period.monthValue}"></option>
+                        </select>
+                    </label>
+                    <label><span th:remove="tag" th:text="#{ui.year}">Год</span>
+                        <input name="year" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}"
+                               required th:value="${#numbers.formatInteger(period.year, 4)}">
+                    </label>
+                </form>
+            </div>
+            <div class="actions">
+                <button form="history-form" class="primary" type="submit" th:text="#{ui.save}">Сохранить</button>
+                <a class="button secondary" th:href="@{/months/{p}(p=${period})}" th:text="#{ui.cancel}">Отменить</a>
+            </div>
+        </div>
+        <p th:if="${periodError}" class="notice error" role="alert" th:text="#{ui.select-a-completed-month}">Выберите завершённый месяц.</p>
+        <form id="history-form" method="post" th:action="@{/history/{p}(p=${period})}">
+            <input type="hidden" name="revision" th:value="${history.figures().revision()}">
+            <input type="hidden" name="planRevision" th:value="${history.planRevision()}">
+            <p th:if="${saved}" class="notice" role="status" tabindex="-1" id="save-success" th:text="#{ui.monthly-history-saved}">История месяца сохранена.</p>
+            <p th:if="${conflict}" class="notice error" role="alert" tabindex="-1" id="save-conflict" th:text="#{history.conflict}">
+                Данные уже изменились. Сверьте черновик с сохранёнными суммами перед повторным сохранением.
+            </p>
+            <p id="unsaved" class="notice" role="status" th:hidden="${errors.isEmpty() and conflict == null}" th:text="#{ui.you-have-unsaved-changes}">
+                Есть несохранённые изменения.
+            </p>
+            <th:block th:replace="~{cash-correction :: field}"></th:block>
+            <p id="request-error" class="notice error" role="alert" tabindex="-1" hidden></p>
+            <div class="field-grid history-figures">
+                <section class="plan-row" aria-labelledby="history-income">
+                    <h2 id="history-income" th:text="#{ui.income-73}">Доходы</h2>
+                    <label th:replace="~{actual-field :: field('income', #{ui.actual-income-219}, false)}"></label>
+                    <th:block th:replace="~{currency-values :: budgetFields('income', #{ui.actual-income})}"></th:block>
+                    <small th:if="${foreign.containsKey('income')}" class="hint saved-value"><span th:text="#{ui.saved}">Сохранено</span>
+                        <span th:insert="~{currency-values :: budgetTotal(${historyTotals['income']})}"></span>
+                    </small>
+                </section>
+                <section class="plan-row" aria-labelledby="history-investments">
+                    <h2 id="history-investments" th:text="#{ui.investments}">Инвестиции</h2>
+                    <label th:replace="~{actual-field :: field('contributions', #{ui.actual-contributions}, false)}"></label>
+                    <th:block th:replace="~{currency-values :: budgetFields('contributions', #{fx.contributions})}"></th:block>
+                    <small th:if="${foreign.containsKey('contributions')}" class="hint saved-value"><span th:text="#{ui.saved}">Сохранено</span>
+                        <span th:insert="~{currency-values :: budgetTotal(${historyTotals['contributions']})}"></span>
+                    </small>
+                </section>
+            </div>
+            <p class="notice history-note" th:text="#{ui.percentages-use-actual-income-a}">Проценты рассчитаны от фактического дохода. При нулевом доходе показан прочерк.</p>
+            <section aria-labelledby="history-expenses">
+                <h2 id="history-expenses" th:text="#{ui.spending-history}">История расходов</h2>
+                <p th:if="${history.categories().isEmpty()}" class="hint" th:text="#{ui.add-spending-categories-in-budget}">Добавьте категории расходов в настройках бюджета.</p>
+                <p th:unless="${history.categories().isEmpty()}" class="hint" th:text="#{ui.enter-the-plan-and-cumulative}">
+                    Укажите план и накопительный факт за выбранный месяц. Пустые строки можно заполнить позже.
+                </p>
+                <table th:unless="${history.categories().isEmpty()}" class="history-table" aria-labelledby="history-expenses">
+                    <thead><tr>
+                        <th scope="col" th:text="#{ui.category}">Категория</th><th scope="col" th:text="#{ui.plan-149}">План, ₽</th><th scope="col" th:text="#{ui.plan}">План, %</th>
+                        <th scope="col" th:text="#{ui.actual-216}">Факт, ₽</th><th scope="col" th:text="#{ui.actual}">Факт, %</th>
+                    </tr></thead>
+                    <tbody>
+                    <tr th:each="row : ${history.categories()}" th:id="|row-${row.code()}|"
+                        th:with="planKey=|plan-${row.code()}|,actualKey=|amount-${row.code()}|">
+                        <th scope="row" th:text="${row.name()}"></th>
+                        <td data-label="План, ₽" th:data-label="#{ui.plan-149}">
+                            <div class="history-amount">
+                                <label th:replace="~{actual-field :: field(${planKey}, ${#messages.msg('history.category-plan', row.name())}, false)}"></label>
+                                <small th:if="${row.recorded()}" class="hint saved-value"
+                                       th:text="#{history.saved-amount(${@rubles.display(row.plan())})}"></small>
+                            </div>
+                        </td>
+                        <td data-label="План, %" th:data-label="#{ui.plan}">
+                            <output class="history-share" th:attr="data-history-share=${planKey}" th:text="${historyShares.get(planKey)}">—</output>
+                        </td>
+                        <td data-label="Факт, ₽" th:data-label="#{ui.actual-216}">
+                            <div class="history-amount">
+                                <label th:replace="~{actual-field :: field(${actualKey}, ${#messages.msg('history.category-actual', row.name())}, false)}"></label>
+                                <th:block th:replace="~{currency-values :: budgetFields(${actualKey}, ${row.name()})}"></th:block>
+                                <small th:if="${row.recorded()}" class="hint saved-value"><span th:text="#{ui.saved}">Сохранено</span> <span th:insert="~{currency-values :: budgetTotal(${historyTotals.get(actualKey)})}"></span></small>
+                            </div>
+                        </td>
+                        <td data-label="Факт, %" th:data-label="#{ui.actual}">
+                            <output class="history-share" th:attr="data-history-share=${actualKey}" th:text="${historyShares.get(actualKey)}">—</output>
+                        </td>
+                    </tr>
+                    </tbody>
+                </table>
+            </section>
+            <p class="notice history-note" th:text="#{ui.each-save-updates-the-affected}">После каждого сохранения обновятся зависимые буферы и планы.</p>
+        </form>
+        <dialog th:replace="~{period-dialog :: unsaved}"></dialog>
+    </main>
+</div>
+<footer th:replace="~{footer :: site-footer}"></footer>
+</body>
+</html>

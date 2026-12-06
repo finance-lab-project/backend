@@ -1,0 +1,58 @@
+<form xmlns:th="http://www.thymeleaf.org" th:fragment="editor(action, lookupPath, fields, button)"
+      class="investment-account" th:action="@{${action}}" method="post">
+    <fieldset class="plan-row">
+        <legend th:text="#{ledger.fields}">Данные операции</legend>
+        <div class="field-grid">
+            <label><span th:text="#{ledger.date}">Дата операции</span>
+                <input name="date" type="date" required th:value="${fields.get('date')}">
+            </label>
+            <label><span th:text="#{ledger.type}">Тип операции</span>
+                <select name="type" required>
+                    <option value="" th:text="#{ledger.choose-type}">Выберите тип</option>
+                    <option th:each="type : ${types}" th:value="${type.name()}" th:text="${type.label()}"
+                            th:selected="${type.name() == fields.get('type')}"></option>
+                </select>
+            </label>
+            <label><span th:text="#{ledger.currency}">Валюта операции</span>
+                <input name="currency" type="text" pattern="[A-Za-z]{3}" maxlength="3" required
+                       th:value="${fields.get('currency')}">
+            </label>
+            <label><span th:text="#{fx.rate-input}">Фактический курс, ₽ за единицу валюты</span>
+                <input name="exchangeRate" type="text" inputmode="decimal" th:value="${fields.get('exchangeRate')}">
+            </label>
+            <label><span th:text="#{ledger.instrument}">Код инструмента или ISIN</span>
+                <input name="instrument" type="text" maxlength="120" th:value="${fields.get('instrument')}">
+            </label>
+            <label><span th:text="#{allocation.direct}"></span>
+                <select name="instrumentType">
+                    <option th:each="type : ${instrumentTypes}" th:value="${type}"
+                            th:selected="${type == fields.get('instrumentType')}"
+                            th:text="${#messages.msg('allocation.class.' + type)}"></option>
+                </select>
+            </label>
+            <label><span th:text="#{ledger.units}">Количество</span>
+                <input name="units" type="text" inputmode="decimal" th:value="${fields.get('units')}">
+            </label>
+            <label><span th:text="#{ledger.unit-price}">Цена за единицу</span>
+                <input name="unitPrice" type="text" inputmode="decimal" th:value="${fields.get('unitPrice')}">
+            </label>
+            <label><span th:text="#{ledger.amount}">Сумма</span>
+                <input name="amount" type="text" inputmode="decimal" th:value="${fields.get('amount')}">
+            </label>
+            <label><span th:text="#{ledger.fee}">Дополнительная комиссия в валюте операции</span>
+                <input name="fee" type="text" inputmode="decimal" th:value="${fields.get('fee')}">
+            </label>
+        </div>
+        <div data-instrument-search th:attr="data-instrument-search=@{${lookupPath}}" hidden>
+            <label><span th:text="#{ledger.search-label}">Поиск инструмента по тикеру, ISIN или названию</span>
+                <input type="search" maxlength="120">
+            </label>
+            <button type="button" data-search-button th:text="#{ledger.search-button}">Найти инструмент</button>
+            <p role="status"></p>
+            <ul></ul>
+        </div>
+        <p class="hint" th:text="#{ledger.entry-help}">Для покупки и продажи введите код инструмента, количество и цену.
+            Для остальных операций введите сумму. Для переводов оставьте код инструмента пустым.</p>
+        <button class="primary" type="submit" th:text="${button}"></button>
+    </fieldset>
+</form>

@@ -1,0 +1,185 @@
+<!doctype html>
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="|${title} · Finance Lab|">Месяц · Finance Lab</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+    <link rel="stylesheet" th:href="@{/budget.css}">
+    <script th:replace="~{period-picker :: script}"></script>
+    <script defer th:src="@{/money.js}"></script>
+    <script th:attr="data-save-unconfirmed=#{client.save-unconfirmed},
+            data-month-session-ended=#{client.month-session-ended},
+            data-month-save-failed=#{client.month-save-failed}" defer th:src="@{/month.js}"></script>
+</head>
+<body>
+<header class="app-bar">
+    <span class="brand">Finance Lab</span>
+    <form th:replace="~{language :: picker(@{/months/{p}(p=${period},edit=${editing ? true : null})})}"></form>
+    <div th:replace="~{account-actions :: controls(false)}"></div>
+</header>
+<div class="layout">
+    <aside>
+        <nav th:replace="~{product-navigation :: sections('budget', @{/months/{p}(p=${period})})}"></nav>
+        <nav class="budget-nav" aria-label="Страницы бюджета" th:aria-label="#{nav.budget-pages}">
+            <span class="selected" aria-current="page" th:text="#{ui.month}">Месяц</span>
+            <a class="nav-link" data-year-report th:href="@{/years/{y}(y=${period.year})}" th:text="#{ui.summary}">Итоги</a>
+            <a class="nav-link" th:href="@{/settings}" th:text="#{ui.settings}">Настройки</a>
+            <a class="nav-link" th:href="@{/history/{p}(p=${historyPeriod})}" th:text="#{ui.enter-history}">Ввод истории</a>
+        </nav>
+    </aside>
+    <main id="month">
+        <div class="period-bar">
+            <div>
+                <h1 th:text="${title}">Месяц</h1>
+                <form id="period-picker" class="period-picker" th:action="@{/months}" method="get">
+                    <label><span th:remove="tag" th:text="#{ui.month}">Месяц</span>
+                        <select name="month">
+                            <option th:each="name, i : ${months}" th:value="${i.count}" th:text="${name}"
+                                    th:selected="${i.count == period.monthValue}"></option>
+                        </select>
+                    </label>
+                    <label><span th:remove="tag" th:text="#{ui.year}">Год</span>
+                        <input name="year" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}"
+                               required th:value="${#numbers.formatInteger(period.year, 4)}">
+                    </label>
+                </form>
+            </div>
+            <div class="actions">
+                <a th:unless="${editing}" class="button primary" th:href="@{/months/{p}(p=${period},edit=true)}" th:text="#{ui.edit}">Редактировать</a>
+                <button th:if="${editing}" form="month-form" class="primary" type="submit" th:text="#{ui.save}">Сохранить</button>
+                <a th:if="${editing}" class="button secondary" th:href="@{/months/{p}(p=${period})}" th:text="#{ui.cancel}">Отменить</a>
+            </div>
+        </div>
+        <form id="month-form" method="post" th:action="@{/months/{p}(p=${period})}"
+              th:attr="data-link-url=@{/months/linked-value},data-planning-income=${month.planningIncome()}">
+            <input th:if="${editing}" type="hidden" name="revision" th:value="${revision}">
+            <input th:if="${editing}" type="hidden" name="planRevision" th:value="${month.planRevision()}">
+            <p th:if="${saved}" class="notice" role="status" tabindex="-1" id="save-success" th:text="#{ui.changes-saved}">Изменения сохранены.</p>
+            <p th:if="${conflict}" class="notice error" role="alert" tabindex="-1" id="save-conflict" th:text="#{month.conflict}">
+                Месяц уже изменён. Сверьте черновик с сохранёнными суммами перед повторным сохранением.
+            </p>
+            <p th:if="${editing}" id="unsaved" class="notice" role="status" th:hidden="${errors.isEmpty() and conflict == null}" th:text="#{ui.you-have-unsaved-changes-totals}">
+                Есть несохранённые изменения. Итоги и остатки показаны по последнему сохранению.
+            </p>
+            <th:block th:if="${editing}"><th:block th:replace="~{cash-correction :: field}"></th:block></th:block>
+            <p id="request-error" class="notice error" role="alert" tabindex="-1" hidden></p>
+            <p th:if="${allocation == null and month.categories().isEmpty()}" class="notice" th:text="#{month.plan-empty}">
+                План пока не задан. В разделе «Настройки» укажите доход и добавьте категории.
+            </p>
+            <section th:if="${allocation != null}" aria-labelledby="plan-heading">
+                <h2 id="plan-heading" th:text="#{ui.saved-plan}">Сохранённый план</h2>
+                <dl class="summary">
+                    <div><dt th:text="#{ui.planning-income}">Доход для плана</dt><dd id="plan-income" th:text="${@rubles.display(allocation.income())}"></dd></div>
+                    <div><dt th:text="#{ui.essential-expenses}">Необходимые расходы</dt><dd id="plan-needs" th:text="${@rubles.display(allocation.needs())}"></dd></div>
+                    <div><dt th:text="#{ui.discretionary-expenses}">Свободные расходы</dt><dd id="plan-pool" th:text="${@rubles.display(allocation.pool())}"></dd></div>
+                </dl>
+                <h2 class="subheading" id="investment-plan-heading" th:text="#{ui.investments}">Инвестиции</h2>
+                <dl class="summary" aria-labelledby="investment-plan-heading"
+                    th:attr="aria-describedby=${allocation.target() > allocation.investments() ? 'investment-shortfall' : null}">
+                    <div th:if="${allocation.target() > allocation.investments()}"><dt th:text="#{ui.target}">Цель</dt><dd id="plan-target" th:text="${@rubles.display(allocation.target())}"></dd></div>
+                    <div><dt th:text="#{ui.planned}">По плану</dt><dd id="plan-investments" th:text="${@rubles.display(allocation.investments())}"></dd></div>
+                </dl>
+                <p th:if="${allocation.target() > allocation.investments()}" class="notice" id="investment-shortfall"
+                   th:text="#{month.investment-shortfall(${@rubles.display(allocation.target() - allocation.investments())})}"></p>
+                <p th:if="${allocation.shortfall().signum() > 0}" class="notice error" id="plan-shortfall"
+                   th:text="#{plan.shortfall(${@rubles.display(allocation.shortfall())})}"></p>
+            </section>
+            <section aria-labelledby="summary-heading">
+                <h2 id="summary-heading" th:text="#{ui.saved-totals}">Сохранённые итоги</h2>
+                <dl class="summary monthly-figures">
+                    <div><dt th:text="#{ui.actual-income}">Фактический доход</dt><dd id="actual-income" th:insert="~{currency-values :: budgetTotal(${currencyTotals.get('income')})}"></dd>
+                        <dd th:if="${editing}" class="monthly-editor"><label th:replace="~{actual-field :: field('income', #{ui.monthly-income}, false)}"></label><th:block th:replace="~{currency-values :: budgetFields('income', #{ui.actual-income})}"></th:block></dd>
+                    </div>
+                    <div><dt th:text="#{ui.investment-contributions}">Инвестиционные взносы</dt><dd id="actual-contributions" th:insert="~{currency-values :: budgetTotal(${currencyTotals.get('contributions')})}"></dd>
+                        <dd th:if="${editing}" class="monthly-editor"><label th:replace="~{actual-field :: field('contributions', #{ui.monthly-contributions}, false)}"></label><th:block th:replace="~{currency-values :: budgetFields('contributions', #{ui.investment-contributions})}"></th:block></dd>
+                    </div>
+                </dl>
+                <dl class="summary">
+                    <div><dt th:text="#{ui.spending-plan}">План расходов</dt><dd th:text="${@rubles.display(month.totalPlan())}"></dd></div>
+                    <div><dt th:text="#{ui.monthly-spending}">Расходы за месяц</dt><dd id="spending" th:insert="~{currency-values :: budgetTotal(${currencyTotals.get('spending')})}"></dd></div>
+                    <div><dt th:text="#{ui.monthly-remainder}">Остаток месяца</dt><dd th:text="${monthRemaining == null ? #messages.msg('fx.incomplete') : @rubles.display(monthRemaining)}"></dd></div>
+                </dl>
+                <a th:href="@{/exchange-rates(date=${valuationDate})}" th:text="#{fx.rates}">Курсы валют</a>
+            </section>
+            <section th:unless="${month.categories().isEmpty()}" aria-labelledby="categories-heading">
+                <h2 id="categories-heading" th:text="#{ui.spending-by-category}">Расходы по категориям</h2>
+                <p th:if="${editing and month.planningIncome() == 0}" class="hint" th:text="#{ui.enter-expenses-in-rubles-when}">При нулевом доходе для плана вводите расходы в рублях.</p>
+                <table aria-labelledby="categories-heading">
+                    <thead><tr>
+                        <th scope="col" th:text="#{ui.category}">Категория</th><th scope="col" th:text="#{ui.monthly-plan}">План на месяц</th>
+                        <th th:if="${allocation != null}" scope="col" th:text="#{ui.share-of-income}">Доля дохода</th><th scope="col" th:text="#{ui.spent}">Потрачено</th>
+                        <th scope="col" th:text="#{ui.monthly-remainder}">Остаток месяца</th><th scope="col" th:text="#{ui.opening-buffer}">Буфер на начало месяца</th>
+                        <th scope="col" th:text="#{ui.available-including-buffer}">Доступно с учётом буфера</th>
+                    </tr></thead>
+                    <tbody>
+                    <tr th:each="row : ${month.categories()}" th:id="|row-${row.code()}|">
+                        <th scope="row">
+                            <span class="category-name" th:text="${row.name()}"></span>
+                            <small th:if="${allocation != null}" class="category-group hint"
+                                   th:text="${row.group() == 'essential' ? #messages.msg('ui.essential-expenses') : #messages.msg('ui.discretionary-expenses')}"></small>
+                        </th>
+                        <td data-label="План на месяц" class="plan" th:text="${@rubles.display(row.plan())}" th:data-label="#{ui.monthly-plan}"></td>
+                        <td th:if="${allocation != null}" data-label="Доля дохода" class="income-share"
+                            th:text="${allocation.income() == 0 ? '—' : month.percent(row.plan()) + ' %'}" th:data-label="#{ui.share-of-income}"></td>
+                        <td data-label="Потрачено" th:data-label="#{ui.spent}">
+                            <div class="actual-cell">
+                                <span th:if="${editing}" class="hint" th:text="#{ui.saved}">Сохранено</span>
+                                <span class="actual" th:insert="~{currency-values :: budgetTotal(${currencyTotals.get('amount-' + row.code())})}"></span>
+                                <div th:if="${editing}" class="editor">
+                                    <input type="hidden" class="source-unit" th:name="|unit-${row.code()}|"
+                                           th:value="${draft.get('unit-' + row.code()) == 'percent' ? 'percent' : 'amount'}">
+                                    <label th:replace="~{actual-field :: field(${'amount-' + row.code()}, ${#messages.msg('month.category-amount', row.name())}, false)}"></label>
+                                    <label th:replace="~{actual-field :: field(${'percent-' + row.code()}, ${#messages.msg('month.category-percent', row.name())}, ${month.planningIncome() == 0})}"></label>
+                                </div>
+                                <th:block th:if="${editing}">
+                                    <th:block th:replace="~{currency-values :: budgetFields(${'amount-' + row.code()}, ${row.name()})}"></th:block>
+                                </th:block>
+                            </div>
+                        </td>
+                        <td data-label="Остаток месяца" th:data-label="#{ui.monthly-remainder}" class="remainder"
+                            th:classappend="${currencyRemaining.get(row.code())?.signum() < 0} ? 'negative'"
+                            th:text="${currencyRemaining.get(row.code()) == null ? #messages.msg('fx.incomplete') : @rubles.display(currencyRemaining.get(row.code()))}"></td>
+                        <td data-label="Буфер на начало месяца" th:data-label="#{ui.opening-buffer}" class="buffer"
+                            th:classappend="${currencyBuffers.get(row.code())?.signum() < 0} ? 'negative'"
+                            th:text="${currencyBuffers.get(row.code()) == null ? #messages.msg('fx.incomplete') : @rubles.display(currencyBuffers.get(row.code()))}"></td>
+                        <td data-label="Доступно с учётом буфера" th:data-label="#{ui.available-including-buffer}" class="available"
+                            th:classappend="${currencyAvailable.get(row.code())?.signum() < 0} ? 'negative'"
+                            th:text="${currencyAvailable.get(row.code()) == null ? #messages.msg('fx.incomplete') : @rubles.display(currencyAvailable.get(row.code()))}"></td>
+                    </tr>
+                    </tbody>
+                </table>
+            </section>
+        </form>
+        <section th:if="${!editing and (cash != null or reconciliationMax != null)}" aria-labelledby="cash-heading">
+            <h2 id="cash-heading" th:text="#{ui.cash-on-budget-cards}">Деньги на бюджетных картах</h2>
+            <dl th:if="${cash != null}" class="summary">
+                <div><dt th:text="#{ui.reconciliation-date}">Дата сверки</dt><dd id="cash-reference-date" th:text="${@budgetPeriod.date(cash.date())}"></dd></div>
+                <div><dt th:text="#{ui.balance-on-the-reconciliation-date}">Остаток на дату сверки</dt><dd id="cash-reference-balance" th:text="${@rubles.display(cash.cardBalance())}"></dd></div>
+                <div><dt th:text="#{ui.unallocated-opening-balance}">Нераспределённый начальный остаток</dt><dd id="cash-opening" th:text="${cash.opening() == null ? #messages.msg('fx.incomplete-rate') : @rubles.display(cash.opening())}"></dd></div>
+                <div><dt th:text="#{ui.balance-including-entries-through-the}">Остаток с учётом записей по выбранный месяц</dt><dd id="cash-balance" th:text="${cash.balance() == null ? #messages.msg('fx.incomplete-rate') : @rubles.display(cash.balance())}"></dd></div>
+            </dl>
+            <form th:if="${reconciliationMax}" id="cash-reconciliation-form" method="post"
+                  th:action="@{/months/{p}/reconcile(p=${period})}">
+                <p class="hint" th:text="#{ui.reconciliation-includes-all-actuals-recorded}">Сверка учитывает все фактические суммы, уже записанные по выбранный месяц включительно.</p>
+                <div class="field-grid">
+                    <label><span th:remove="tag" th:text="#{ui.reconciliation-date}">Дата сверки</span>
+                        <input type="date" name="referenceDate" required th:min="${period.atDay(1)}"
+                               th:max="${reconciliationMax}"
+                               th:value="${reconciliationDraft['referenceDate'] ?: reconciliationMax}">
+                    </label>
+                    <label><span th:remove="tag" th:text="#{ui.total-balance-on-budget-cards}">Общий остаток на бюджетных картах, ₽</span>
+                        <input type="text" inputmode="numeric" name="cardBalance" required
+                               th:value="${reconciliationDraft['cardBalance']}">
+                    </label>
+                </div>
+                <p th:each="error : ${reconciliationErrors.values()}" class="notice error" role="alert" th:text="${error}"></p>
+                <button class="primary" type="submit" th:text="#{ui.reconcile-balance}">Сверить остаток</button>
+            </form>
+        </section>
+        <th:block th:if="${editing}"><dialog th:replace="~{period-dialog :: unsaved}"></dialog></th:block>
+    </main>
+</div>
+<footer th:replace="~{footer :: site-footer}"></footer>
+</body>
+</html>

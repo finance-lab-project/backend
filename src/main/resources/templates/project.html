@@ -1,0 +1,42 @@
+<!doctype html>
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <meta name="description" th:content="#{project.description}">
+    <title th:text="#{project.title}"></title>
+    <link rel="icon" th:href="@{/favicon.svg}" type="image/svg+xml">
+    <link rel="stylesheet" th:href="@{/budget.css}">
+</head>
+<body>
+<header class="app-bar">
+    <a class="brand" th:href="@{/}">Finance Lab</a>
+    <form th:replace="~{language :: picker(@{/project})}"></form>
+</header>
+<main class="guest-page reading-page">
+    <h1 th:text="#{project.heading}"></h1>
+    <p th:text="#{project.description}"></p>
+    <section aria-labelledby="decision">
+        <h2 id="decision" th:text="#{project.decision}"></h2>
+        <p th:text="#{project.why}"></p>
+        <p th:text="#{project.evidence}"></p>
+        <a href="https://github.com/finance-lab-project/docs/blob/main/docs/implementation-approach.md" th:text="#{project.decision-link}"></a>
+    </section>
+    <section aria-labelledby="releases">
+        <h2 id="releases" th:text="#{project.releases}"></h2>
+        <p th:text="#{project.verify}"></p>
+        <a href="https://github.com/finance-lab-project/finance-lab/releases" th:text="#{project.release-link}"></a>
+    </section>
+    <section aria-labelledby="metrics">
+        <h2 id="metrics" th:text="#{project.metrics}"></h2>
+        <p th:text="#{project.measure}"></p>
+        <a href="https://finance-lab-project.com/status/" th:text="#{project.status-link}"></a>
+    </section>
+    <nav class="guest-links" th:attr="aria-label=#{public.nav}">
+        <a th:href="@{/demo}" th:text="#{guest.open-demo}"></a>
+        <a th:href="@{/guide}" th:text="#{guide.heading}"></a>
+        <a href="https://github.com/finance-lab-project/docs/blob/main/docs/budget-pilot-guide.md#run-the-local-fixture" th:text="#{project.engineering}"></a>
+    </nav>
+</main>
+</body>
+</html>

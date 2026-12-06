@@ -1,0 +1,41 @@
+<!doctype html>
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{fx.page-title}">Курсы валют · Finance Lab</title>
+    <link rel="stylesheet" th:href="@{/budget.css}">
+</head>
+<body>
+<header class="app-bar">
+    <span class="brand">Finance Lab</span>
+    <form th:replace="~{language :: picker(@{/exchange-rates})}"></form>
+    <div th:replace="~{account-actions :: controls(false)}"></div>
+</header>
+<div class="layout">
+    <aside><nav th:replace="~{product-navigation :: sections('', @{/months/{p}(p=${period})})}"></nav></aside>
+    <main>
+        <h1 th:text="#{fx.rates}">Курсы валют</h1>
+        <form th:action="@{/exchange-rates}" method="post">
+            <input type="hidden" name="displayedDate" th:value="${date}">
+            <label><span th:text="#{fx.date}">Дата оценки</span> <input name="date" type="date" required th:value="${date}"></label>
+            <button class="primary" type="submit" th:text="#{fx.refresh}">Обновить курсы валют</button>
+        </form>
+        <p role="status" th:if="${refreshMessage}" th:text="${refreshMessage}"></p>
+        <dl class="summary">
+            <div><dt th:text="#{fx.source}">Источник</dt><dd th:text="${@fxDisplay.source(source)}"></dd></div>
+            <div><dt th:text="#{fx.last-success}">Последнее успешное обновление</dt>
+                <dd th:if="${success == null}" id="fx-no-success" th:text="#{fx.no-success}">Обновлений ещё не было.</dd>
+                <dd th:if="${success != null}">
+                    <time id="fx-success" th:datetime="${success.time()}" th:text="${successTime}"></time>
+                    <span th:text="#{fx.rate-date(${@budgetPeriod.date(success.effectiveDate())})}"></span>
+                </dd>
+            </div>
+            <div><dt>USD</dt><dd id="fx-usd" th:text="${usd == null ? #messages.msg('fx.no-rate') : @fxDisplay.rate(usd)}"></dd></div>
+            <div><dt>EUR</dt><dd id="fx-eur" th:text="${eur == null ? #messages.msg('fx.no-rate') : @fxDisplay.rate(eur)}"></dd></div>
+        </dl>
+    </main>
+</div>
+<footer th:replace="~{footer :: site-footer}"></footer>
+</body>
+</html>

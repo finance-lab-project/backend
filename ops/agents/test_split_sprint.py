@@ -14,6 +14,7 @@ class Fixture:
         self.dependencies = []
         self.events = []
         self.outside = []
+        self.outside_by_repo = {}
         self.recheck = None
         self.issues = {}
         for number, repo in [*TRACKS, (237, "backend")]:
@@ -38,7 +39,8 @@ class Fixture:
         if "/blocked_by?" in path:
             return self.dependencies
         if "?state=all" in path:
-            return self.outside if "codex%3Aclaimed" in path else []
+            repo = path.split("/")[2]
+            return self.outside_by_repo.get(repo, self.outside) if "codex%3Aclaimed" in path else []
         number = int(path.rsplit("/", 1)[1])
         issue = self.issues[number]
         if "/finance-lab/issues/" in path:
@@ -133,3 +135,35 @@ class SelectionTest(unittest.TestCase):
             return self.fixture.read(path, **kwargs)
         with self.assertRaises(RuntimeError):
             choose(read)
+
+    def test_claim_blocks_its_repository_and_leaves_others_available(self):
+        self.fixture.label(246, READY)
+        url = self.fixture.issues[235]["html_url"]
+        self.fixture.comments = [{"user": {"login": "github-actions[bot]", "type": "Bot"},
+                                  "body": f"<!-- finance-lab:split-claim:v1 legacy=235 issue={url} -->"}]
+        self.assertIsNone(choose(self.fixture.read, "frontend")[0])
+        self.assertEqual(choose(self.fixture.read, "backend")[0][0], 246)
+
+    def test_existing_legacy_claim_is_recoverable_and_its_repository_is_reserved(self):
+        self.fixture.label(246, READY)
+        old = dict(self.fixture.issues[235], html_url=f"https://github.com/{ORG}/finance-lab/issues/235",
+                   labels=[{"name": CLAIMED}])
+        self.fixture.outside_by_repo["finance-lab"] = [old]
+        self.assertIn(old["html_url"], choose(self.fixture.read, "frontend")[1])
+        self.assertEqual(choose(self.fixture.read, "backend")[0][0], 246)
+        old["number"] = 999
+        self.assertIsNone(choose(self.fixture.read, "backend")[0])
+
+    def test_original_selector_remains_exclusive_during_live_probe(self):
+        self.fixture.legacy = "active"
+        self.fixture.label(238, READY)
+        self.assertIsNone(choose(self.fixture.read, "docs")[0])
+        self.assertEqual(choose(self.fixture.read, "docs", preview=True)[0][0], 238)
+
+    def test_pending_transfer_is_skipped_without_reserving_another_repository(self):
+        self.fixture.label(209, READY)
+        def read(path, **kwargs):
+            if path == f"repos/{ORG}/finance-lab/issues/235":
+                return dict(self.fixture.issues[235], html_url=f"https://github.com/{ORG}/finance-lab/issues/235")
+            return self.fixture.read(path, **kwargs)
+        self.assertEqual(choose(read, "frontend")[0][0], 209)

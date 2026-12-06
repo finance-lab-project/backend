@@ -1,0 +1,148 @@
+<!doctype html>
+<html lang="ru" th:lang="${#locale.language}" xmlns:th="http://www.thymeleaf.org">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title th:text="#{ui.investments-finance-lab}">Инвестиции · Finance Lab</title>
+    <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
+    <link rel="stylesheet" th:href="@{/budget.css}">
+    <script th:replace="~{period-picker :: script}"></script>
+    <script defer th:src="@{/money.js}"></script>
+    <script defer th:src="@{/investment-overview.js}"></script>
+</head>
+<body>
+<header class="app-bar">
+    <span class="brand">Finance Lab</span>
+    <form th:replace="~{language :: picker(@{/investments/{p}(p=${period})})}"></form>
+    <div th:replace="~{account-actions :: controls(false)}"></div>
+</header>
+<div class="layout">
+    <aside>
+        <nav th:replace="~{product-navigation :: sections('investments', @{/months/{p}(p=${period})})}"></nav>
+    </aside>
+    <main id="investments">
+        <h1 th:text="#{ui.investments}">Инвестиции</h1>
+        <form id="period-picker" class="period-picker" th:action="@{/investments}" method="get">
+            <label><span th:remove="tag" th:text="#{ui.month}">Месяц</span>
+                <select name="month">
+                    <option th:each="name, i : ${months}" th:value="${i.count}" th:text="${name}"
+                            th:selected="${i.count == period.monthValue}"></option>
+                </select>
+            </label>
+            <label><span th:remove="tag" th:text="#{ui.year}">Год</span>
+                <input name="year" type="text" inputmode="numeric" maxlength="4" pattern="[0-9]{4}"
+                       required th:value="${#numbers.formatInteger(period.year, 4)}">
+            </label>
+        </form>
+        <nav class="investment-links" aria-label="Разделы портфеля" th:aria-label="#{overview.portfolio-sections}">
+            <a href="#ledger-overview-title" th:text="#{overview.portfolio-title}">Портфель по журналу операций</a>
+            <a href="#portfolio-holdings" th:text="#{overview.holdings}">Позиции</a>
+            <a href="#investment-accounts" th:text="#{overview.account-transactions}">Операции по счетам</a>
+        </nav>
+        <section aria-labelledby="investment-period">
+            <h2 id="investment-period" th:text="#{overview.ruble-summary(${title})}"></h2>
+            <dl class="summary monthly-figures">
+                <div><dt th:text="#{fx.closing-date(${title})}"></dt>
+                    <dd id="portfolio-value" th:text="${portfolioValue == null ? #messages.msg('ui.incomplete-valuation') : @rubles.display(portfolioValue)}"></dd></div>
+                <div><dt th:text="#{fx.market-date(${@budgetPeriod.date(valuationDate)})}"></dt>
+                    <dd id="market-portfolio-value" th:text="${marketPortfolioValue == null ? #messages.msg('ui.incomplete-valuation') : @rubles.display(marketPortfolioValue)}"></dd></div>
+                <div><dt th:text="#{investments.period-value(${previousTitle})}"></dt>
+                    <dd id="previous-value" th:text="${previousValue == null ? #messages.msg('ui.incomplete-valuation') : @rubles.display(previousValue)}"></dd></div>
+                <div><dt th:text="#{investments.period-change(${previousTitle}, ${title})}"></dt>
+                    <dd id="value-change" th:text="${valueChange == null ? #messages.msg('investments.no-comparison') :
+                            (valueChange.signum() > 0 ? '+' : '') + @rubles.display(valueChange)}"></dd></div>
+                <div><dt th:text="#{ui.credited-income}">Зачисленный доход</dt>
+                    <dd id="portfolio-income" th:text="${missingIncomeRate ? #messages.msg('fx.incomplete-stored-rate') : portfolioIncome == null ? #messages.msg('ui.incomplete-total') : @rubles.display(portfolioIncome)}"></dd></div>
+                <div><dt><a th:href="@{/months/{p}(p=${period})}" th:text="#{ui.budget-contributions}">Взносы из бюджета</a></dt>
+                    <dd id="budget-contributions">
+                        <span th:if="${budgetContributions == null}" th:text="#{ui.no-budget-record}">Нет записи в бюджете</span>
+                        <th:block th:if="${budgetContributions != null}">
+                            <th:block th:replace="~{currency-values :: budgetTotal(${budgetContributions})}"></th:block>
+                        </th:block>
+                    </dd></div>
+            </dl>
+            <a th:href="@{/exchange-rates(date=${valuationDate})}" th:text="#{fx.rates}">Курсы валют</a>
+        </section>
+        <section aria-label="Добавление счёта" th:aria-label="#{ui.adding-an-account}">
+            <p th:if="${accountAdded}" class="notice" role="status" th:text="#{ui.account-added}">Счёт добавлен.</p>
+            <form id="add-investment-account" th:action="@{/investments/{p}/accounts(p=${period})}" method="post">
+                <label class="setting-field"><span th:remove="tag" th:text="#{ui.account-type}">Тип счёта</span>
+                    <select name="kind">
+                        <option th:each="kind : ${accountKinds}" th:value="${kind.name()}" th:text="${kind.label()}"
+                                th:selected="${kind == selectedKind}"></option>
+                    </select>
+                </label>
+                <div class="investment-add">
+                    <label class="setting-field"><span th:remove="tag" th:text="#{ui.account-name}">Название счёта</span>
+                        <input name="name" type="text" autocomplete="off" required th:value="${accountName}"
+                               th:attr="aria-invalid=${nameError != null},aria-describedby=${nameError != null ? 'investment-name-error' : null}">
+                    </label>
+                    <button class="secondary" type="submit" th:text="#{ui.add-account}">Добавить счёт</button>
+                </div>
+                <p th:if="${nameError != null}" id="investment-name-error" class="error" role="alert"
+                   th:text="${nameError}"></p>
+            </form>
+        </section>
+        <section id="investment-accounts" aria-label="Инвестиции и сбережения" th:aria-label="#{ui.investments-and-savings}">
+            <p th:unless="${accounts.isEmpty()}" id="investment-income-help" class="hint investment-guidance" th:text="#{investments.income-help}">
+                Сложите зачисленные за месяц проценты, купоны и дивиденды. Реинвестированный купон
+                включайте в доход один раз. Исключите личные переводы и изменение цен.
+                Стоимость счёта укажите как в отчёте, даже если купон уже учтён в ней.
+                Если зачислений не было, введите 0.
+                Пока месячная запись отсутствует, учитываются выплаты из операций по счёту по сохранённому курсу.
+            </p>
+            <form th:each="account : ${accounts}" class="investment-account" th:id="|account-${account.id()}|"
+                  th:action="@{/investments/{p}/accounts/{id}(p=${period},id=${account.id()})}" method="post"
+                  th:with="figures=${account.figures()}, editing=${draftAccount == account.id()},
+                           valueError=${editing ? errors.get('closingValue') : null},
+                           incomeError=${editing ? errors.get('creditedIncome') : null}">
+                <fieldset class="plan-row">
+                    <legend th:text="${account.name()}"></legend>
+                    <p class="hint" th:text="${account.kind().label()}"></p>
+                    <p th:if="${figures == null}" class="hint" th:text="#{ui.no-record-for-this-month}">Нет записи за этот месяц.</p>
+                    <p th:if="${account.missingIncomeRate()}" class="hint" data-ledger-income th:text="#{investments.no-stored-income-rate}">Доход по операциям · нет сохранённого курса.</p>
+                    <p th:if="${figures == null and account.income() != null}" class="hint" data-ledger-income
+                       th:text="#{investments.ledger-income(${@rubles.display(account.income())})}"></p>
+                    <p th:if="${figures == null and account.value() != null}" class="hint"
+                       th:text="#{investments.opening-value(${@budgetPeriod.date(account.openingDate())},${@rubles.display(account.value())})}"></p>
+                    <p th:if="${savedAccount == account.id()}" class="notice" role="status" th:text="#{ui.data-saved}">Данные сохранены.</p>
+                    <dl th:replace="~{currency-values :: account(${accountValues.get(account.id())})}"></dl>
+                    <div class="field-grid">
+                        <label><span th:text="${account.kind().name() == 'INVESTMENT' ? #messages.msg('ui.month-end-value') : #messages.msg('ui.month-end-balance')}"></span>
+                            <input data-money type="text" inputmode="decimal" autocomplete="off" name="closingValue"
+                                   th:value="${editing ? draft.get('closingValue') : (figures == null ? '' : @rubles.number(figures.closingValue()))}"
+                                   th:attr="aria-invalid=${valueError != null},aria-describedby=${valueError != null ? 'value-error-' + account.id() : null}">
+                            <small th:if="${valueError != null}" th:id="|value-error-${account.id()}|"
+                                   class="error" role="alert" th:text="${valueError}"></small>
+                        </label>
+                        <details th:open="${editing or accountValues.get(account.id()).closing().parts().size() > 1}">
+                            <summary th:text="#{fx.additional-closing}">Дополнительный остаток в RUB, USD и EUR</summary>
+                            <th:block th:replace="~{currency-values :: inputs('closingValue', #{fx.closing},
+                                ${editing ? draft : closingInputs.get(account.id())}, ${closingInputs.get(account.id())},
+                                ${editing ? errors : emptyErrors})}"></th:block>
+                        </details>
+                        <label><span th:remove="tag" th:text="#{ui.credited-income-79}">Зачисленный доход, ₽</span>
+                            <input data-money type="text" inputmode="decimal" autocomplete="off" name="creditedIncome" required
+                                   th:value="${editing ? draft.get('creditedIncome') : (figures == null ? '' : @rubles.number(figures.creditedIncome()))}"
+                                   th:attr="aria-invalid=${incomeError != null},aria-describedby=${incomeError != null ? 'income-error-' + account.id() : 'investment-income-help'}">
+                            <small th:if="${incomeError != null}" th:id="|income-error-${account.id()}|"
+                                   class="error" role="alert" th:text="${incomeError}"></small>
+                        </label>
+                    </div>
+                    <button class="primary" type="submit" th:text="#{ui.save}">Сохранить</button>
+                    <a class="button secondary" data-investment-ledger
+                       th:href="@{/investments/{p}/accounts/{id}/ledger(p=${period},id=${account.id()})}" th:text="#{investments.ledger-link}">Операции по счёту</a>
+                </fieldset>
+            </form>
+            <p th:if="${accounts.isEmpty()}" class="hint" th:text="#{ui.add-an-account-to-record}">Добавьте счёт, чтобы записать его стоимость и зачисленный доход.</p>
+        </section>
+        <section aria-labelledby="ledger-overview-title">
+            <h2 id="ledger-overview-title" th:text="#{overview.portfolio-title}">Портфель по журналу операций</h2>
+            <p role="status" id="overview-status" th:attr="data-failure=#{overview.failed}" th:text="#{overview.loading-portfolio}">Загрузка оценки портфеля…</p>
+            <div id="ledger-overview" th:attr="data-url=@{/investments/{p}/overview(p=${period})}"></div>
+        </section>
+    </main>
+</div>
+<footer th:replace="~{footer :: site-footer}"></footer>
+</body>
+</html>
