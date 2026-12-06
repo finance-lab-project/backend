@@ -29,7 +29,7 @@ class BudgetIncomeApi {
     @Transactional
     public ResponseEntity<Income> income(Principal principal,
             @RequestParam(required = false) @DateTimeFormat(pattern = "uuuu-MM") YearMonth month) {
-        var selected = month == null ? period.current() : month;
+        var selected = month == null ? period.currentInMoscow() : month;
         if (selected.getYear() < 1 || selected.getYear() > 9999) {
             return ResponseEntity.badRequest().build();
         }
