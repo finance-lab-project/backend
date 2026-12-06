@@ -17,6 +17,18 @@ jobs:
         with:
           persist-credentials: false
           ref: ${{ github.event.pull_request.head.sha || github.sha }}
+      - uses: actions/checkout@v7
+        with:
+          repository: finance-lab-project/docs
+          ref: 05894e22968bc072b6c2e1147fa502cadb55e4fd
+          path: target-dependencies/docs
+          persist-credentials: false
+      - uses: actions/checkout@v7
+        with:
+          repository: finance-lab-project/observability
+          ref: bde962d26825932a681d41748cd1bb24273a8cb6
+          path: target-dependencies/observability
+          persist-credentials: false
       - uses: actions/setup-java@v6
         with:
           distribution: temurin

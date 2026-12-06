@@ -1,0 +1,33 @@
+openapi: 3.1.0
+info:
+  title: Finance Lab monthly income
+  version: 1.0.0
+paths:
+  /api/v1/budget/income:
+    get:
+      operationId: readMonthlyIncome
+      security: [{ownerSession: []}]
+      parameters:
+        - name: month
+          in: query
+          description: Defaults to the current planning month in Moscow.
+          schema: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}
+      responses:
+        '200':
+          description: Saved income for the authenticated owner. A recorded zero is distinct from missing data. A missing rate leaves the converted amount unknown.
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [period, currency, incomeRecorded, actualIncome]
+                properties:
+                  period: {type: string}
+                  currency: {const: RUB}
+                  incomeRecorded: {type: boolean}
+                  actualIncome: {type: [string, 'null'], description: Decimal rubles without grouping}
+              example: {period: 2027-03, currency: RUB, incomeRecorded: true, actualIncome: '50000'}
+        '302': {description: The session requires sign-in.}
+        '400': {description: Invalid month.}
+components:
+  securitySchemes:
+    ownerSession: {type: apiKey, in: cookie, name: JSESSIONID}
