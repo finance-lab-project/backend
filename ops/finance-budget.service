@@ -15,6 +15,7 @@ Environment=SERVER_FORWARD_HEADERS_STRATEGY=native
 Environment=SERVER_SERVLET_SESSION_COOKIE_SECURE=true
 EnvironmentFile=/etc/finance-budget/pilot.env
 ExecStart=/usr/bin/java --enable-native-access=ALL-UNNAMED -jar /opt/finance-budget/current.jar --spring.profiles.active=pilot
+SuccessExitStatus=143
 Restart=on-failure
 RestartSec=5
 NoNewPrivileges=true
