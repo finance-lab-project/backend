@@ -8,14 +8,21 @@ import worker
 
 
 class RoutingTests(unittest.TestCase):
-    def test_forms_route_only_to_their_executor(self):
+    def test_public_intake_routes_to_product_and_private_reporting(self):
         forms = Path(__file__).resolve().parents[2] / ".github" / "ISSUE_TEMPLATE"
+        templates = {p.name for p in forms.iterdir() if p.suffix in {".yml", ".yaml", ".md"}}
+        self.assertEqual({"config.yml"}, templates)
+        config = (forms / "config.yml").read_text()
+        self.assertIn("blank_issues_enabled: false", config)
+        self.assertIn("https://github.com/finance-lab-project/product/issues/new?template=work.yml&labels=component%3Abackend", config)
+        self.assertIn("https://github.com/finance-lab-project/finance-lab/security/advisories/new", config)
+
+    def test_legacy_issues_route_only_to_their_executor(self):
         today = dt.date(2026, 11, 29)
-        for lane, filename in (("product", "sprint"), ("infrastructure", "infrastructure"), ("release", "release")):
-            labels = [line.strip()[7:] for line in (forms / (filename + ".yml")).read_text().splitlines()
-                      if line.strip().startswith("label: ")]
-            body = "\r\n".join("### " + heading + "\r\n\r\n" + value for heading, value in
-                               zip(labels, ["2026-11-29", "Outcome", "Evidence", "_No response_"]))
+        for lane, name in (("product", "Sprint"), ("infrastructure", "Infrastructure"), ("release", "Release")):
+            body = (f"### {name} start (Moscow)\r\n\r\n2026-11-29\r\n"
+                    "### User outcome\r\n\r\nOutcome\r\n### Acceptance examples\r\n\r\nEvidence\r\n"
+                    "### Dependencies\r\n\r\n_No response_")
             issue = {"user": {"login": worker.OWNER}, "body": body}
             with self.subTest(lane=lane):
                 self.assertEqual([lane], [x for x in worker.START_FIELDS if worker.eligible(issue, today, x)])

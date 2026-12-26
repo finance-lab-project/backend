@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Finance Lab product work
+    url: https://github.com/finance-lab-project/product/issues/new?template=work.yml&labels=component%3Abackend
+    about: Search product first. Use one issue for backend work and all related components.
+  - name: Private security report
+    url: https://github.com/finance-lab-project/finance-lab/security/advisories/new
+    about: Report vulnerabilities or sensitive concerns privately. Omit credentials and personal data.
