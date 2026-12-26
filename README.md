@@ -31,9 +31,11 @@ Open [the local budget](http://127.0.0.1:8080/) and sign in as `owner-a` with th
 
 ## Contributing
 
+Search [product issues](https://github.com/finance-lab-project/product/issues) before [opening a request](https://github.com/finance-lab-project/product/issues/new?template=work.yml&labels=component%3Abackend). Describe one outcome and list all affected components. Use the [private reporting form](https://github.com/finance-lab-project/finance-lab/security/advisories/new) for sensitive reports.
+
 Fork and clone the repository, then create a branch from `main`. Follow the [source build and local run instructions](https://github.com/finance-lab-project/docs/blob/main/docs/budget-pilot-guide.md#run-the-local-fixture) with JDK 25 and Maven 3.9 or newer. Use the synthetic demo to reproduce the behavior and check your change.
 
-Open a pull request against `main`. Link the issue if there is one, describe what changed, and list the checks you ran and their results. Include a regression test for behavior changes and use synthetic data in examples and screenshots.
+Open a draft PR against `main` with `Refs finance-lab-project/product#N` and your verification results. Keep that issue open until the full outcome is accepted. See the [product review and merge rules](https://github.com/finance-lab-project/product#product-backlog). Include a regression test for behavior changes and use synthetic data in examples and screenshots.
 
 Finance Lab source and documentation are licensed under the [MIT License](LICENSE) (SPDX `MIT`). Retain applicable copyright, license and attribution notices for third-party components, including those carried in dependency JARs. If your change adds third-party code, assets or data, document the source and applicable terms and include any required notices. See the existing [Moscow Exchange](https://github.com/finance-lab-project/docs/blob/main/docs/moex-instrument-source.md) and [Sber](https://github.com/finance-lab-project/docs/blob/main/docs/sber-retail-savings-source.md) source assessments.
 
@@ -50,7 +52,7 @@ The [Build and tests workflow](https://github.com/finance-lab-project/backend/ac
 - [Budget scope](https://github.com/finance-lab-project/docs/blob/main/docs/product-scope.md) and [monthly workflow with examples](https://github.com/finance-lab-project/docs/blob/main/docs/budget-v1-user-journey.md)
 - [Workbook acceptance map](https://github.com/finance-lab-project/docs/blob/main/docs/workbook-acceptance-map.md)
 - [Screen designs](https://github.com/finance-lab-project/docs/blob/main/docs/budget-v1-screen-sketches.md) and [prototype walkthrough](https://github.com/finance-lab-project/docs/blob/main/docs/budget-v1-prototype-review.md)
-- [Implementation decision](https://github.com/finance-lab-project/docs/blob/main/docs/implementation-approach.md) and [sprint review workflow](ops/agents/README.md)
+- [Implementation decision](https://github.com/finance-lab-project/docs/blob/main/docs/implementation-approach.md) and [product workflow](https://github.com/finance-lab-project/product#product-backlog)
 
 ## Releases
 
