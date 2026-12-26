@@ -6,7 +6,7 @@
     <parent>
         <groupId>org.springframework.boot</groupId>
         <artifactId>spring-boot-starter-parent</artifactId>
-        <version>4.2.0</version>
+        <version>4.2.1</version>
     </parent>
     <groupId>org.financelab</groupId>
     <artifactId>finance-lab</artifactId>
@@ -50,7 +50,7 @@
         <dependency>
             <groupId>com.microsoft.playwright</groupId>
             <artifactId>playwright</artifactId>
-            <version>1.64.0</version>
+            <version>1.66.1</version>
             <scope>test</scope>
         </dependency>
     </dependencies>
