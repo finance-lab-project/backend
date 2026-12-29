@@ -15,7 +15,7 @@ class RoutingTests(unittest.TestCase):
         config = (forms / "config.yml").read_text()
         self.assertIn("blank_issues_enabled: false", config)
         self.assertIn("https://github.com/finance-lab-project/product/issues/new?template=work.yml&labels=component%3Abackend", config)
-        self.assertIn("https://github.com/finance-lab-project/finance-lab/security/advisories/new", config)
+        self.assertIn("https://github.com/finance-lab-project/product/security/advisories/new", config)
 
     def test_legacy_issues_route_only_to_their_executor(self):
         today = dt.date(2026, 11, 29)

@@ -31,7 +31,7 @@ Open [the local budget](http://127.0.0.1:8080/) and sign in as `owner-a` with th
 
 ## Contributing
 
-Search [product issues](https://github.com/finance-lab-project/product/issues) before [opening a request](https://github.com/finance-lab-project/product/issues/new?template=work.yml&labels=component%3Abackend). Describe one outcome and list all affected components. Use the [private reporting form](https://github.com/finance-lab-project/finance-lab/security/advisories/new) for sensitive reports.
+Search [product issues](https://github.com/finance-lab-project/product/issues) before [opening a request](https://github.com/finance-lab-project/product/issues/new?template=work.yml&labels=component%3Abackend). Describe one outcome and list all affected components. Use the [private reporting form](https://github.com/finance-lab-project/product/security/advisories/new) for sensitive reports.
 
 Read the [contributor guide](https://finance-lab-project.github.io/docs/contribute/). Fork and clone the repository, then create a branch from `main`. Follow the [source build and local run instructions](https://github.com/finance-lab-project/docs/blob/main/docs/budget-pilot-guide.md#run-the-local-fixture) with JDK 25 and Maven 3.9 or newer. Use the synthetic demo to reproduce the behavior and check your change.
 
