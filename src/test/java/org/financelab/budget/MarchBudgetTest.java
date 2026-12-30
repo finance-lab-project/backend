@@ -473,7 +473,13 @@ class MarchBudgetTest {
 
             var returningOwner = languageTestLogin(mvc, "owner-a");
             var settings = mvc.perform(get("/settings").session(returningOwner)).andExpect(status().isOk()).andReturn();
-            assertThat(page(settings).expectFirst("select[name=language] option[selected]").val()).isEqualTo("en");
+            var returningSettings = page(settings);
+            assertThat(returningSettings.expectFirst("html").attr("lang")).isEqualTo("en");
+            if (packagedNavigation()) {
+                assertThat(returningSettings.select("select[name=language]")).isEmpty();
+            } else {
+                assertThat(returningSettings.expectFirst("select[name=language] option[selected]").val()).isEqualTo("en");
+            }
             for (String path : List.of("/years/2027", "/history/2027-02", "/investments/2027-03", "/fire")) {
                 var screen = mvc.perform(get(path).session(returningOwner)).andExpect(status().isOk()).andReturn();
                 assertThat(page(screen).expectFirst("html").attr("lang")).isEqualTo("en");
@@ -1009,8 +1015,12 @@ class MarchBudgetTest {
         }
     }
 
+    private static boolean packagedNavigation() {
+        return MarchBudgetTest.class.getResource("/templates/navigation-assets.html") != null;
+    }
+
     private static String navigationTarget(Document html, String target, String fallback) {
-        if (MarchBudgetTest.class.getResource("/templates/navigation-assets.html") != null) {
+        if (packagedNavigation()) {
             return html.expectFirst("#screen").attr("data-" + target);
         }
         return html.expectFirst(fallback).attr("href");
@@ -1044,7 +1054,7 @@ class MarchBudgetTest {
                 assertThat(page.status()).as(path).isEqualTo(200);
                 var html = page.html();
                 assertThat(html.select("aside")).isEmpty();
-                if (MarchBudgetTest.class.getResource("/templates/navigation-assets.html") != null) {
+                if (packagedNavigation()) {
                     var screen = html.expectFirst("#screen");
                     assertThat(html.select("#root")).hasSize(1);
                     assertThat(html.select(".product-nav, .budget-nav, .app-bar, #interface-language")).isEmpty();
