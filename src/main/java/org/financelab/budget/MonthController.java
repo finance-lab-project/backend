@@ -201,8 +201,7 @@ class MonthController {
         }
         model.addAttribute("month", budget);
         model.addAttribute("period", month);
-        YearMonth current = period.currentInMoscow();
-        model.addAttribute("historyPeriod", month.isBefore(current) ? month : current.minusMonths(1));
+        model.addAttribute("historyPeriod", period.historyPeriod(month));
         model.addAttribute("months", BudgetPeriod.months());
         model.addAttribute("title", BudgetPeriod.title(month));
         if (budget.terms() != null) model.addAttribute("allocation", budget.allocation());

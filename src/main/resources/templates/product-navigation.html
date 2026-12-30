@@ -4,4 +4,5 @@
     <a class="nav-link" th:href="${area == 'investments'} ? @{/investments/{p}(p=${period})} : @{/investments}"
        th:attr="aria-current=${area == 'investments' ? 'page' : null}" th:text="#{ui.investments}">Инвестиции</a>
     <a class="nav-link" th:href="@{/fire}" th:attr="aria-current=${area == 'fire' ? 'page' : null}">FIRE</a>
+    <th:block th:replace="${area != ''} ? (~{navigation-assets} ?: ~{}) : ~{}"></th:block>
 </nav>

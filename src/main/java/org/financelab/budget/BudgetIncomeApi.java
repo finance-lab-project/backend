@@ -41,6 +41,7 @@ class BudgetIncomeApi {
         var amount = currencies.budgetTotal(selected, figures.income(), foreign).total();
         boolean recorded = figures.incomeRecorded() || !foreign.isEmpty();
         return ResponseEntity.ok().cacheControl(CacheControl.noStore()).header(csrf.getHeaderName(), csrf.getToken())
+                .header("X-Budget-History-Period", period.historyPeriod(selected).toString())
                 .header("Content-Language", locale.getLanguage()).body(new Income(
                 selected.toString(), "RUB", recorded, recorded && amount != null ? amount.toPlainString() : null));
     }

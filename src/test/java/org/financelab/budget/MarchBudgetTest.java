@@ -47,6 +47,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.DefaultCsrfToken;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -987,6 +988,24 @@ class MarchBudgetTest {
         try (var restarted = start()) {
             assertMonth(signedIn(restarted, "owner-a").get(MARCH).html(), "25 000", "39 000", "−1 000");
             assertMonth(signedIn(restarted, "owner-b").get(MARCH).html(), "6 000", "20 000", "18 000");
+        }
+    }
+
+    @Test
+    void budgetHistoryLinkUsesTheSameCompletedPeriodOnBothMonthScreens() throws Exception {
+        try (var app = start()) {
+            var mvc = mockMvc(app);
+            var owner = signedIn(app, "owner-a");
+            for (var month : List.of("2027-01", "2027-03", "2027-04")) {
+                var response = mvc.perform(get("/api/v1/budget/income").param("month", month)
+                                .principal(() -> "owner-a")
+                                .requestAttr(CsrfToken.class.getName(), new DefaultCsrfToken("X-CSRF-TOKEN", "_csrf", "fixture")))
+                        .andExpect(status().isOk()).andReturn().getResponse();
+                var history = response.getHeader("X-Budget-History-Period");
+                assertThat(history).isEqualTo(month.equals("2027-01") ? month : "2027-02");
+                assertThat(owner.get("/months/" + month).html().expectFirst(".budget-nav a[href^=/history/]").attr("href"))
+                        .isEqualTo("/history/" + history);
+            }
         }
     }
 
