@@ -6,7 +6,9 @@ const {runInNewContext} = require("node:vm");
 
 const script = readFileSync(resolve(__dirname, "../../main/resources/static/period-picker.js"), "utf8");
 
-function pickerHarness({latestPeriod, guard, yearOnly} = {}) {
+function pickerHarness({latestPeriod, guard, yearOnly, navigate} = {}) {
+    const navigation = new EventTarget();
+    if (navigate) navigation.addEventListener("finance:visit", navigate);
     const listeners = new Map();
     const destinations = [];
     let validationMessage = "";
@@ -43,13 +45,14 @@ function pickerHarness({latestPeriod, guard, yearOnly} = {}) {
     year.form = picker;
     if (month) month.form = picker;
     runInNewContext(script, {
-        URL, URLSearchParams,
+        URL, URLSearchParams, CustomEvent,
         FormData: class {
             constructor() {
                 return month ? [["month", month.value], ["year", year.value]] : [["year", year.value]];
             }
         },
         document: {
+            dispatchEvent: event => navigation.dispatchEvent(event),
             currentScript: {dataset: {invalidYear: "Enter a year from 0001 to 9999.", incompleteMonth: "Select a completed month."}},
             addEventListener(type, handler, capture) {
                 if (!listeners.has(type)) listeners.set(type, {});
@@ -104,4 +107,15 @@ test("the editor guard can cancel automatic navigation", () => {
     picker.chooseMonth("1");
     assert.deepEqual(picker.destinations, []);
     assert.equal(picker.month.value, "1");
+});
+
+test("the React header can handle a period change in the current document", () => {
+    let target;
+    const picker = pickerHarness({navigate(event) {
+        target = event.detail;
+        event.preventDefault();
+    }});
+    picker.chooseMonth("1");
+    assert.equal(target.search, "?month=1&year=2027");
+    assert.deepEqual(picker.destinations, []);
 });

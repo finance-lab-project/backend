@@ -33,9 +33,13 @@ for (const lang of ['ru','en']) {
             board: 'DEMO-B', currency: 'RUB', quoteUnit: '% от номинала', price: '95.25', tradeDate: '2026-11-27',
             nominal: '1000', accrued: '10', cleanValue: '1905', value: '1925', ageDays: 3};
         const panel = control('#market-valuations');
+        panel.isConnected = true;
+        panel.closest = control;
         panel.dataset = {url: '/ledger/valuations', quotes: JSON.stringify([position]), succeededAt: time, failed: 'true'};
         control('[data-interval]').value = '0';
-        const document = {documentElement: {lang}, currentScript:{dataset:marketMessages(lang)}, querySelector: control,
+        const currentScript = new EventTarget();
+        currentScript.dataset = marketMessages(lang);
+        const document = {documentElement: {lang}, currentScript, querySelector: control,
             createElement: () => ({})};
         vm.runInNewContext(read('static/market-valuations.js'), {document, Intl, Date, clearTimeout() {}});
         const details = control('[data-positions]').children[0].textContent;

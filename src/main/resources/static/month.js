@@ -12,17 +12,17 @@ function wholeRubles(text) {
     return /^[+-]?\d+$/.test(value) ? Number(value) : NaN;
 }
 
-const historyPercent = new Intl.NumberFormat(document.documentElement.lang, {style: "percent", maximumSignificantDigits: 5});
-
 function initMonthForm() {
     const main = document.querySelector("#month, #history");
+    if (!main) return;
+    const historyPercent = new Intl.NumberFormat(document.documentElement.lang, {style: "percent", maximumSignificantDigits: 5});
     const form = main.querySelector("#month-form, #history-form");
     const notice = main.querySelector("#unsaved");
     const yearLink = document.querySelector("[data-year-report]");
     const languagePicker = document.querySelector(".language-picker");
     if (languagePicker) languagePicker.onsubmit = null;
     if (!notice) {
-        yearLink.onclick = null;
+        if (yearLink) yearLink.onclick = null;
         return;
     }
     const picker = main.querySelector("#period-picker");
@@ -148,7 +148,7 @@ function initMonthForm() {
                     onSaved();
                     return;
                 }
-                history.replaceState(null, "", form.action);
+                history.replaceState(history.state, "", form.action);
             } else if (!updated || (response.status !== 409 && response.status !== 422)) {
                 error.textContent = response.status === 403 || page.getElementById("username")
                     ? messages.monthSessionEnded
@@ -176,10 +176,11 @@ function initMonthForm() {
     picker.addEventListener("submit", event => {
         if (event.defaultPrevented) return;
         const target = periodPickerDestination(picker);
-        confirmNavigation(event, () => window.location.assign(target));
+        confirmNavigation(event, () => openPeriod(target));
     });
 
-    yearLink.onclick = event => {
+    main.addEventListener("finance:leave", event => confirmNavigation(event, event.detail));
+    if (yearLink) yearLink.onclick = event => {
         if (event.button !== 0 || event.altKey || event.ctrlKey || event.metaKey || event.shiftKey) return;
         confirmNavigation(event, () => window.location.assign(yearLink.href));
     };
@@ -210,4 +211,5 @@ function initMonthForm() {
     });
 }
 
+document.currentScript.addEventListener("finance:mount", initMonthForm);
 initMonthForm();

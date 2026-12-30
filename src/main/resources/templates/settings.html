@@ -13,22 +13,8 @@
             data-settings-session-ended=#{client.settings-session-ended},
             data-request-unconfirmed=#{client.request-unconfirmed}" defer th:src="@{/settings.js}"></script>
 </head>
-<body>
-<header class="app-bar">
-    <span class="brand">Finance Lab</span>
-    <form th:replace="~{language :: picker(@{/settings})}"></form>
-    <div th:replace="~{account-actions :: controls(false)}"></div>
-</header>
-<div class="layout">
-    <aside>
-        <nav th:replace="~{product-navigation :: sections('budget', @{/months/{p}(p=${period})})}"></nav>
-        <nav class="budget-nav" aria-label="Страницы бюджета" th:aria-label="#{nav.budget-pages}">
-            <a class="nav-link" th:href="@{/months/{p}(p=${period})}" th:text="#{ui.month}">Месяц</a>
-            <a class="nav-link" th:href="@{/years/{y}(y=${reportYear})}" th:text="#{ui.summary}">Итоги</a>
-            <span class="selected" aria-current="page" th:text="#{ui.settings}">Настройки</span>
-            <a class="nav-link" th:href="@{/history}" th:text="#{ui.enter-history}">Ввод истории</a>
-        </nav>
-    </aside>
+<body th:replace="~{product-navigation :: screen('settings', @{/settings},
+        @{/months/{p}(p=${period})}, @{/years/{y}(y=${reportYear})}, @{/history}, ~{::main})}">
     <main id="settings">
         <form id="plan-form" th:action="@{/settings}" method="post"
               th:attr="data-preview=@{/settings/preview},data-month=@{/months/{p}(p=${period})},data-period=${period},
@@ -96,7 +82,5 @@
             </fieldset>
         </template>
     </main>
-</div>
-<footer th:replace="~{footer :: site-footer}"></footer>
 </body>
 </html>

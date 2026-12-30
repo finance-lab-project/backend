@@ -19,6 +19,9 @@ paths:
             X-CSRF-TOKEN:
               description: Session CSRF token for the existing same-origin language form.
               schema: {type: string}
+            X-Budget-History-Period:
+              description: History opens the selected month if completed, otherwise the latest completed month in Moscow.
+              schema: {type: string, pattern: '^[0-9]{4}-(0[1-9]|1[0-2])$'}
             Content-Language:
               schema: {type: string, enum: [ru, en]}
           content:

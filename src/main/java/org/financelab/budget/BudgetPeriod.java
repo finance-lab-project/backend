@@ -37,6 +37,11 @@ class BudgetPeriod {
         return fixed == null ? YearMonth.now(clock) : fixed;
     }
 
+    YearMonth historyPeriod(YearMonth selected) {
+        YearMonth current = currentInMoscow();
+        return selected.isBefore(current) ? selected : current.minusMonths(1);
+    }
+
     LocalDate todayInMoscow() {
         return fixed == null ? LocalDate.now(clock) : fixed.atEndOfMonth();
     }

@@ -47,6 +47,7 @@ import org.springframework.jdbc.core.simple.JdbcClient;
 import org.springframework.jdbc.datasource.DriverManagerDataSource;
 import org.springframework.jdbc.datasource.init.ResourceDatabasePopulator;
 import org.springframework.security.crypto.bcrypt.BCryptPasswordEncoder;
+import org.springframework.security.web.csrf.CsrfToken;
 import org.springframework.security.web.csrf.DefaultCsrfToken;
 import org.springframework.mock.web.MockHttpSession;
 import org.springframework.mock.web.MockHttpServletResponse;
@@ -472,7 +473,13 @@ class MarchBudgetTest {
 
             var returningOwner = languageTestLogin(mvc, "owner-a");
             var settings = mvc.perform(get("/settings").session(returningOwner)).andExpect(status().isOk()).andReturn();
-            assertThat(page(settings).expectFirst("select[name=language] option[selected]").val()).isEqualTo("en");
+            var returningSettings = page(settings);
+            assertThat(returningSettings.expectFirst("html").attr("lang")).isEqualTo("en");
+            if (packagedNavigation()) {
+                assertThat(returningSettings.select("select[name=language]")).isEmpty();
+            } else {
+                assertThat(returningSettings.expectFirst("select[name=language] option[selected]").val()).isEqualTo("en");
+            }
             for (String path : List.of("/years/2027", "/history/2027-02", "/investments/2027-03", "/fire")) {
                 var screen = mvc.perform(get(path).session(returningOwner)).andExpect(status().isOk()).andReturn();
                 assertThat(page(screen).expectFirst("html").attr("lang")).isEqualTo("en");
@@ -991,10 +998,39 @@ class MarchBudgetTest {
     }
 
     @Test
+    void budgetHistoryLinkUsesTheSameCompletedPeriodOnBothMonthScreens() throws Exception {
+        try (var app = start()) {
+            var mvc = mockMvc(app);
+            var owner = signedIn(app, "owner-a");
+            for (var month : List.of("2027-01", "2027-03", "2027-04")) {
+                var response = mvc.perform(get("/api/v1/budget/income").param("month", month)
+                                .principal(() -> "owner-a")
+                                .requestAttr(CsrfToken.class.getName(), new DefaultCsrfToken("X-CSRF-TOKEN", "_csrf", "fixture")))
+                        .andExpect(status().isOk()).andReturn().getResponse();
+                var history = response.getHeader("X-Budget-History-Period");
+                assertThat(history).isEqualTo(month.equals("2027-01") ? month : "2027-02");
+                var html = owner.get("/months/" + month).html();
+                assertThat(navigationTarget(html, "history", ".budget-nav a[href^=/history/]")).isEqualTo("/history/" + history);
+            }
+        }
+    }
+
+    private static boolean packagedNavigation() {
+        return MarchBudgetTest.class.getResource("/templates/navigation-assets.html") != null;
+    }
+
+    private static String navigationTarget(Document html, String target, String fallback) {
+        if (packagedNavigation()) {
+            return html.expectFirst("#screen").attr("data-" + target);
+        }
+        return html.expectFirst(fallback).attr("href");
+    }
+
+    @Test
     void productNavigationShowsPeerLinksAndMarksTheCurrentSectionOnDeepLinks() throws Exception {
         try (var app = start()) {
             var owner = signedIn(app, "owner-a");
-            assertThat(owner.get("/fire").html().expectFirst("nav.product-nav a").attr("href")).isEqualTo(MARCH);
+            assertThat(navigationTarget(owner.get("/fire").html(), "month", "nav.product-nav a")).isEqualTo(MARCH);
             var observation = YearMonth.of(2027, 2);
             var investments = app.getBean(InvestmentStore.class);
             assertThat(investments.addAccount("owner-a", "FIRE navigation")).isTrue();
@@ -1017,6 +1053,25 @@ class MarchBudgetTest {
                 var page = owner.get(path);
                 assertThat(page.status()).as(path).isEqualTo(200);
                 var html = page.html();
+                assertThat(html.select("aside")).isEmpty();
+                if (packagedNavigation()) {
+                    var screen = html.expectFirst("#screen");
+                    assertThat(html.select("#root")).hasSize(1);
+                    assertThat(html.select(".product-nav, .budget-nav, .app-bar, #interface-language")).isEmpty();
+                    assertThat(screen.attr("data-page")).isEqualTo(List.of("month", "year", "settings", "history",
+                            "investments", "fire").get(paths.indexOf(path)));
+                    assertThat(screen.attr("data-investments"))
+                            .isEqualTo(path.startsWith("/investments/") ? path : "/investments");
+                    if (budgetPages.contains(path)) {
+                        var links = new ArrayList<>(List.of(screen.attr("data-month"), screen.attr("data-year"),
+                                "/settings", screen.attr("data-history")));
+                        links.remove(budgetPages.indexOf(path));
+                        assertThat(links).containsExactlyElementsOf(budgetLinkTargets.get(budgetPages.indexOf(path)));
+                    } else {
+                        assertThat(screen.attr("data-month")).isEqualTo("/months/2027-02");
+                    }
+                    continue;
+                }
                 var sections = html.select("nav.product-nav > a[href]:not([tabindex])");
                 assertThat(sections.eachText()).containsExactly("Бюджет", "Инвестиции", "FIRE");
                 var currentSection = sections.select("[aria-current]");
@@ -1370,7 +1425,7 @@ class MarchBudgetTest {
             assertThat(new Browser(app).get("/years/2027").status()).isEqualTo(302);
             var owner = signedIn(app, "owner-a");
             var other = signedIn(app, "owner-b");
-            String path = owner.get(MARCH).html().expectFirst("[data-year-report]").attr("href");
+            String path = navigationTarget(owner.get(MARCH).html(), "year", "[data-year-report]");
             assertThat(path).isEqualTo("/years/2027");
             Page page = owner.get(path);
             assertThat(page.status()).isEqualTo(200);
@@ -2978,7 +3033,7 @@ class MarchBudgetTest {
         String december = "/history/2026-12";
         try (var app = start()) {
             var owner = signedIn(app, "owner-a");
-            assertThat(owner.get(MARCH).html().expectFirst("aside a[href^=/history]").text()).isEqualTo("Ввод истории");
+            assertThat(navigationTarget(owner.get(MARCH).html(), "history", ".budget-nav a[href^=/history]")).isEqualTo("/history/2027-02");
             assertThat(owner.get("/history?year=2027&month=3").status()).isEqualTo(400);
             assertThat(owner.get("/history?year=2026&month=12").status()).isEqualTo(302);
             assertFood(owner.get("/months/2027-01").html(), "24 000", "−2 000");

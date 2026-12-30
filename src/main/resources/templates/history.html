@@ -11,22 +11,8 @@
             data-month-session-ended=#{client.month-session-ended},
             data-month-save-failed=#{client.month-save-failed}" defer th:src="@{/month.js}"></script>
 </head>
-<body>
-<header class="app-bar">
-    <span class="brand">Finance Lab</span>
-    <form th:replace="~{language :: picker(@{/history/{p}(p=${period})})}"></form>
-    <div th:replace="~{account-actions :: controls(false)}"></div>
-</header>
-<div class="layout">
-    <aside>
-        <nav th:replace="~{product-navigation :: sections('budget', @{/})}"></nav>
-        <nav class="budget-nav" aria-label="Страницы бюджета" th:aria-label="#{nav.budget-pages}">
-            <a class="nav-link" th:href="@{/}" th:text="#{ui.month}">Месяц</a>
-            <a class="nav-link" data-year-report th:href="@{/years/{y}(y=${period.year})}" th:text="#{ui.summary}">Итоги</a>
-            <a class="nav-link" th:href="@{/settings}" th:text="#{ui.settings}">Настройки</a>
-            <span class="selected" aria-current="page" th:text="#{ui.enter-history}">Ввод истории</span>
-        </nav>
-    </aside>
+<body th:replace="~{product-navigation :: screen('history', @{/history/{p}(p=${period})},
+        @{/}, @{/years/{y}(y=${period.year})}, @{/history/{p}(p=${period})}, ~{::main})}">
     <main id="history">
         <div class="period-bar">
             <div>
@@ -125,7 +111,5 @@
         </form>
         <dialog th:replace="~{period-dialog :: unsaved}"></dialog>
     </main>
-</div>
-<footer th:replace="~{footer :: site-footer}"></footer>
 </body>
 </html>
