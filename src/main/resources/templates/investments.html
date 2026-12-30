@@ -10,16 +10,8 @@
     <script defer th:src="@{/money.js}"></script>
     <script defer th:src="@{/investment-overview.js}"></script>
 </head>
-<body>
-<header class="app-bar">
-    <span class="brand">Finance Lab</span>
-    <form th:replace="~{language :: picker(@{/investments/{p}(p=${period})})}"></form>
-    <div th:replace="~{account-actions :: controls(false)}"></div>
-</header>
-<div class="layout">
-    <aside>
-        <nav th:replace="~{product-navigation :: sections('investments', @{/months/{p}(p=${period})})}"></nav>
-    </aside>
+<body th:replace="~{product-navigation :: screen('investments', @{/investments/{p}(p=${period})},
+        @{/months/{p}(p=${period})}, null, null, ~{::main})}">
     <main id="investments">
         <h1 th:text="#{ui.investments}">Инвестиции</h1>
         <form id="period-picker" class="period-picker" th:action="@{/investments}" method="get">
@@ -142,7 +134,5 @@
             <div id="ledger-overview" th:attr="data-url=@{/investments/{p}/overview(p=${period})}"></div>
         </section>
     </main>
-</div>
-<footer th:replace="~{footer :: site-footer}"></footer>
 </body>
 </html>

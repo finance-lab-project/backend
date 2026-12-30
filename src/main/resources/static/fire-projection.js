@@ -211,5 +211,9 @@ function bindProjection(form) {
     form.hidden = false;
 }
 
-if (typeof document !== 'undefined') document.querySelectorAll('[data-fire-scenario]').forEach(bindProjection);
+if (typeof document !== 'undefined') {
+    const mount = () => document.querySelectorAll('[data-fire-scenario]').forEach(bindProjection);
+    document.currentScript?.addEventListener('finance:mount', mount);
+    mount();
+}
 if (typeof module !== 'undefined') module.exports = { projectFire };

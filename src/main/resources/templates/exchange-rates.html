@@ -6,14 +6,8 @@
     <title th:text="#{fx.page-title}">Курсы валют · Finance Lab</title>
     <link rel="stylesheet" th:href="@{/budget.css}">
 </head>
-<body>
-<header class="app-bar">
-    <span class="brand">Finance Lab</span>
-    <form th:replace="~{language :: picker(@{/exchange-rates})}"></form>
-    <div th:replace="~{account-actions :: controls(false)}"></div>
-</header>
-<div class="layout">
-    <aside><nav th:replace="~{product-navigation :: sections('', @{/months/{p}(p=${period})})}"></nav></aside>
+<body th:replace="~{product-navigation :: screen('exchange-rates', @{/exchange-rates},
+        @{/months/{p}(p=${period})}, null, null, ~{::main})}">
     <main>
         <h1 th:text="#{fx.rates}">Курсы валют</h1>
         <form th:action="@{/exchange-rates}" method="post">
@@ -35,7 +29,5 @@
             <div><dt>EUR</dt><dd id="fx-eur" th:text="${eur == null ? #messages.msg('fx.no-rate') : @fxDisplay.rate(eur)}"></dd></div>
         </dl>
     </main>
-</div>
-<footer th:replace="~{footer :: site-footer}"></footer>
 </body>
 </html>

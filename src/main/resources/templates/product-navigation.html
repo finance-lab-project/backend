@@ -1,8 +1,33 @@
-<nav xmlns:th="http://www.thymeleaf.org" th:fragment="sections(area, budgetUrl)"
-     class="product-nav" aria-label="Разделы Finance Lab" th:aria-label="#{ui.finance-lab-sections}">
-    <a class="nav-link" th:href="${budgetUrl}" th:attr="aria-current=${area == 'budget' ? 'location' : null}" th:text="#{ui.budget}">Бюджет</a>
-    <a class="nav-link" th:href="${area == 'investments'} ? @{/investments/{p}(p=${period})} : @{/investments}"
-       th:attr="aria-current=${area == 'investments' ? 'page' : null}" th:text="#{ui.investments}">Инвестиции</a>
-    <a class="nav-link" th:href="@{/fire}" th:attr="aria-current=${area == 'fire' ? 'page' : null}">FIRE</a>
-    <th:block th:replace="${area != ''} ? (~{navigation-assets} ?: ~{}) : ~{}"></th:block>
-</nav>
+<body xmlns:th="http://www.thymeleaf.org"
+      th:fragment="screen(section, currentUrl, monthUrl, yearUrl, historyUrl, content)"
+      th:with="shell=~{navigation-assets} ?: null, budget=${yearUrl != null},
+               investmentsUrl=${section == 'investments'} ? @{/investments/{p}(p=${period ?: month})} : @{/investments}">
+<th:block th:replace="${shell} ?: ~{}"></th:block>
+<div id="screen" th:remove="${shell == null} ? tag : none"
+     th:attr="data-page=${section},data-month=${monthUrl},data-year=${yearUrl},
+              data-history=${historyUrl},data-investments=${investmentsUrl}">
+    <header class="app-bar" th:remove="${shell != null} ? tag : none">
+        <span th:if="${shell == null}" class="brand">Finance Lab</span>
+        <th:block th:if="${section != 'profile' or shell != null}">
+            <form th:replace="~{language :: picker(${currentUrl})}"></form>
+        </th:block>
+        <div th:replace="~{account-actions :: controls(${section == 'profile'})}"></div>
+    </header>
+    <!-- Only the standalone backend needs HTML links. -->
+    <th:block th:if="${shell == null}">
+        <nav class="product-nav" th:aria-label="#{ui.finance-lab-sections}">
+            <a class="nav-link" th:href="${monthUrl}" th:attr="aria-current=${budget ? 'location' : null}" th:text="#{ui.budget}"></a>
+            <a class="nav-link" th:href="${investmentsUrl}" th:attr="aria-current=${section == 'investments' ? 'page' : null}" th:text="#{ui.investments}"></a>
+            <a class="nav-link" th:href="@{/fire}" th:attr="aria-current=${section == 'fire' ? 'page' : null}">FIRE</a>
+        </nav>
+        <nav th:if="${budget}" class="budget-nav" th:aria-label="#{nav.budget-pages}">
+            <a class="nav-link" th:href="${monthUrl}" th:attr="aria-current=${section == 'month' ? 'page' : null}" th:text="#{ui.month}"></a>
+            <a class="nav-link" data-year-report th:href="${yearUrl}" th:attr="aria-current=${section == 'year' ? 'page' : null}" th:text="#{ui.summary}"></a>
+            <a class="nav-link" th:href="@{/settings}" th:attr="aria-current=${section == 'settings' ? 'page' : null}" th:text="#{ui.settings}"></a>
+            <a class="nav-link" th:href="${historyUrl}" th:attr="aria-current=${section == 'history' ? 'page' : null}" th:text="#{ui.enter-history}"></a>
+        </nav>
+    </th:block>
+    <main th:replace="${content}"></main>
+    <footer th:replace="~{footer :: site-footer}"></footer>
+</div>
+</body>

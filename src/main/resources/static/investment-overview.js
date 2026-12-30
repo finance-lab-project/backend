@@ -1,4 +1,4 @@
-(async () => {
+async function loadInvestmentOverview() {
     const overview = document.querySelector('#ledger-overview');
     const status = document.querySelector('#overview-status');
     try {
@@ -9,4 +9,7 @@
     } catch {
         status.textContent = status.dataset.failure;
     }
-})();
+}
+
+document.currentScript.addEventListener('finance:mount', loadInvestmentOverview);
+if (document.getElementById('ledger-overview')) loadInvestmentOverview();

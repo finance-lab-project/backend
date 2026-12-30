@@ -8,22 +8,8 @@
     <link rel="stylesheet" th:href="@{/budget.css}">
     <script th:replace="~{period-picker :: script}"></script>
 </head>
-<body>
-<header class="app-bar">
-    <span class="brand">Finance Lab</span>
-    <form th:replace="~{language :: picker(@{/years/{y}(y=${report.year()})})}"></form>
-    <div th:replace="~{account-actions :: controls(false)}"></div>
-</header>
-<div class="layout">
-    <aside>
-        <nav th:replace="~{product-navigation :: sections('budget', @{/months/{p}(p=${monthLink})})}"></nav>
-        <nav class="budget-nav" aria-label="Страницы бюджета" th:aria-label="#{nav.budget-pages}">
-            <a class="nav-link" th:href="@{/months/{p}(p=${monthLink})}" th:text="#{ui.month}">Месяц</a>
-            <span class="selected" aria-current="page" th:text="#{ui.summary}">Итоги</span>
-            <a class="nav-link" th:href="@{/settings}" th:text="#{ui.settings}">Настройки</a>
-            <a class="nav-link" th:href="@{/history}" th:text="#{ui.enter-history}">Ввод истории</a>
-        </nav>
-    </aside>
+<body th:replace="~{product-navigation :: screen('year', @{/years/{y}(y=${report.year()})},
+        @{/months/{p}(p=${monthLink})}, @{/years/{y}(y=${report.year()})}, @{/history}, ~{::main})}">
     <main id="year-report">
         <div class="period-bar">
             <div>
@@ -115,7 +101,6 @@
             </table>
         </section>
     </main>
-</div>
 <th:block th:remove="all">
     <span th:fragment="deviation(amount)" th:classappend="${amount != null and amount.signum() > 0} ? 'negative'"
           th:text="${amount == null ? #messages.msg('fx.incomplete') : (amount.signum() > 0 ? '+' : '') + @rubles.display(amount)}"></span>
@@ -128,6 +113,5 @@
         <small class="hint" th:text="#{year.average-month-count(${average.count()})}"></small>
     </th:block>
 </th:block>
-<footer th:replace="~{footer :: site-footer}"></footer>
 </body>
 </html>

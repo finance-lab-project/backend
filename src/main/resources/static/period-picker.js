@@ -42,5 +42,10 @@ document.addEventListener("submit", event => {
     event.preventDefault();
     const target = periodPickerDestination(picker);
     picker.reset();
-    window.location.assign(target);
+    openPeriod(target);
 });
+
+function openPeriod(target) {
+    const visit = new CustomEvent("finance:visit", {cancelable: true, detail: target});
+    if (document.dispatchEvent(visit)) window.location.assign(target);
+}

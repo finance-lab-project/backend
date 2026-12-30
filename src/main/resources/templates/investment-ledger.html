@@ -37,16 +37,8 @@
             th:src="@{/market-valuations.js}"></script>
     <script defer th:src="@{/investment-overview.js}"></script>
 </head>
-<body>
-<header class="app-bar">
-    <span class="brand">Finance Lab</span>
-    <form th:replace="~{language :: picker(${ledgerPath})}"></form>
-    <div th:replace="~{account-actions :: controls(false)}"></div>
-</header>
-<div class="layout">
-    <aside>
-        <nav th:replace="~{product-navigation :: sections('investments', @{/months/{p}(p=${period})})}"></nav>
-    </aside>
+<body th:replace="~{product-navigation :: screen('investments', ${ledgerPath},
+        @{/months/{p}(p=${period})}, null, null, ~{::main})}">
     <main id="investment-ledger">
         <a th:href="@{/investments/{p}(p=${period})}" th:text="#{ledger.back}">К счетам</a>
         <h1 th:text="#{ledger.heading(${accountName})}"></h1>
@@ -195,7 +187,5 @@
             </details>
         </section>
     </main>
-</div>
-<footer th:replace="~{footer :: site-footer}"></footer>
 </body>
 </html>

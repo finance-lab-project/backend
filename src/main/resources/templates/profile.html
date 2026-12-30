@@ -7,13 +7,8 @@
     <link rel="icon" type="image/svg+xml" th:href="@{/favicon.svg}">
     <link rel="stylesheet" th:href="@{/budget.css}">
 </head>
-<body>
-<header class="app-bar">
-    <span class="brand">Finance Lab</span>
-    <div th:replace="~{account-actions :: controls(true)}"></div>
-</header>
-<div class="layout">
-    <aside><nav th:replace="~{product-navigation :: sections('', @{/})}"></nav></aside>
+<body th:replace="~{product-navigation :: screen('profile', @{/profile},
+        @{/}, null, null, ~{::main})}">
     <main id="profile">
         <h1 th:text="#{profile.title}">Профиль</h1>
         <section aria-labelledby="account-heading">
@@ -23,12 +18,10 @@
                 <dd id="profile-username" th:text="${username}"></dd>
             </dl>
         </section>
-        <section aria-labelledby="preferences-heading">
+        <section th:if="${shell == null}" aria-labelledby="preferences-heading">
             <h2 id="preferences-heading" th:text="#{profile.preferences}">Личные настройки</h2>
             <form th:replace="~{language :: picker(@{/profile})}"></form>
         </section>
     </main>
-</div>
-<footer th:replace="~{footer :: site-footer}"></footer>
 </body>
 </html>

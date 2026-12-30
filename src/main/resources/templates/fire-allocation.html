@@ -5,12 +5,8 @@
     <title th:text="#{allocation.title}"></title>
     <link rel="stylesheet" th:href="@{/budget.css}">
 </head>
-<body>
-<header class="app-bar">
-    <span class="brand">Finance Lab</span>
-    <form th:replace="~{language :: picker(@{/fire/allocation})}"></form>
-    <div th:replace="~{account-actions :: controls(false)}"></div>
-</header>
+<body th:replace="~{product-navigation :: screen('fire', @{/fire/allocation},
+        @{/}, null, null, ~{::main})}">
 <main id="capital-map">
     <a th:href="@{/fire}">FIRE</a>
     <h1 th:text="#{allocation.title}"></h1>

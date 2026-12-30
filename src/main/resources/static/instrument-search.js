@@ -1,5 +1,4 @@
-document.querySelectorAll('[data-instrument-search]').forEach(picker => {
-    const messages = document.currentScript.dataset;
+function bindInstrumentSearch(picker, messages) {
     const query = picker.querySelector('input');
     const searchButton = picker.querySelector('[data-search-button]');
     const status = picker.querySelector('[role="status"]');
@@ -60,4 +59,11 @@ document.querySelectorAll('[data-instrument-search]').forEach(picker => {
         }
     });
     picker.hidden = false;
-});
+}
+
+function initInstrumentSearch(script) {
+    document.querySelectorAll('[data-instrument-search]').forEach(picker => bindInstrumentSearch(picker, script.dataset));
+}
+
+document.currentScript.addEventListener('finance:mount', event => initInstrumentSearch(event.currentTarget));
+initInstrumentSearch(document.currentScript);

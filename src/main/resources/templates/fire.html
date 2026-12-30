@@ -10,16 +10,8 @@
     <script defer th:src="@{/fire-projection.js}"></script>
     <script defer th:src="@{/money.js}"></script>
 </head>
-<body>
-<header class="app-bar">
-    <span class="brand">Finance Lab</span>
-    <form th:replace="~{language :: picker(@{/fire})}"></form>
-    <div th:replace="~{account-actions :: controls(false)}"></div>
-</header>
-<div class="layout">
-    <aside>
-        <nav th:replace="~{product-navigation :: sections('fire', @{/months/{p}(p=${observationMonth ?: period})})}"></nav>
-    </aside>
+<body th:replace="~{product-navigation :: screen('fire', @{/fire},
+        @{/months/{p}(p=${observationMonth ?: period})}, null, null, ~{::main})}">
     <main id="fire">
         <h1>FIRE</h1>
         <a th:href="@{/fire/allocation(date=${valuationDate})}" th:text="#{allocation.title}"></a>
@@ -148,7 +140,5 @@
             </form>
         </section>
     </main>
-</div>
-<footer th:replace="~{footer :: site-footer}"></footer>
 </body>
 </html>

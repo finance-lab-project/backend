@@ -1,6 +1,6 @@
-(() => {
-    const messages = document.currentScript.dataset;
+function initMarketValuations(messages) {
     const panel = document.querySelector('#market-valuations');
+    if (!panel) return;
     const button = panel.querySelector('[data-refresh]');
     const refreshForm = panel.querySelector('[data-refresh-form]');
     const interval = panel.querySelector('[data-interval]');
@@ -70,6 +70,7 @@
     }
 
     function renderQuotes(nextQuotes = quotes) {
+        if (!panel.isConnected) return;
         clearTimeout(midnightTimer);
         let today = null;
         if (Number(interval.value) > 0) {
@@ -100,7 +101,7 @@
 
     function schedule() {
         clearTimeout(timer);
-        if (!refreshing && Number(interval.value) > 0) {
+        if (panel.isConnected && !refreshing && Number(interval.value) > 0) {
             timer = setTimeout(refresh, Number(interval.value) * 60000);
         }
     }
@@ -166,4 +167,11 @@
     if (panel.dataset.succeededAt) showSuccess(panel.dataset.succeededAt, savedQuotes);
     if (Number(interval.value) === 0 && panel.dataset.failed === 'true') showFailure();
     else refresh();
-})();
+    panel.closest('main').addEventListener('finance:unmount', () => {
+        clearTimeout(timer);
+        clearTimeout(midnightTimer);
+    });
+}
+
+document.currentScript.addEventListener('finance:mount', event => initMarketValuations(event.currentTarget.dataset));
+initMarketValuations(document.currentScript.dataset);

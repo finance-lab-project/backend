@@ -131,4 +131,5 @@ function formatMoneyEdit(input, inputType, previous, last) {
     input.setSelectionRange(position, position);
 }
 
+document.currentScript?.addEventListener("finance:mount", () => formatMoneyFields(document));
 formatMoneyFields(document);
